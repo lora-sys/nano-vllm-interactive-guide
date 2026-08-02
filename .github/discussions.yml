@@ -1,0 +1,38 @@
+{
+  "discussions": {
+    "categories": [
+      {
+        "id": "DIC_kwDOOGzS_M4Cj83F",
+        "name": "Ideas",
+        "slug": "ideas",
+        "description": "新实验建议、新章节提案、改进建议",
+        "emoji": "💡",
+        "isAnswerable": false
+      },
+      {
+        "id": "DIC_kwDOOGzS_M4Cj83G",
+        "name": "Q&A",
+        "slug": "q-a",
+        "description": "学习问题、概念澄清、调试帮助",
+        "emoji": "❓",
+        "isAnswerable": true
+      },
+      {
+        "id": "DIC_kwDOOGzS_M4Cj83H",
+        "name": "Show and Tell",
+        "slug": "show-and-tell",
+        "description": "学习笔记分享、项目实践案例、可视化作品",
+        "emoji": "🎨",
+        "isAnswerable": false
+      },
+      {
+        "id": "DIC_kwDOOGzS_M4Cj83I",
+        "name": "Announcements",
+        "slug": "announcements",
+        "description": "版本更新、新章节发布、社区活动",
+        "emoji": "📢",
+        "isAnswerable": false
+      }
+    ]
+  }
+}

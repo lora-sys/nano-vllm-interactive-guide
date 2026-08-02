@@ -231,17 +231,27 @@ nano-vllm-interactive-guide/
 
 ---
 
-## 🤝 贡献
+## 🤝 贡献与社区
 
-欢迎提交 Issue 和 Pull Request！
+欢迎加入我们的社区，分享学习心得、提问和贡献内容！
 
-- 📖 修正源码解释
-- 🐛 报告小白常见误区
-- ✨ 改进互动实验
-- 📊 增加可复现 benchmark
-- 🔄 更新上游版本差异
+### 💬 社区渠道
 
-👉 [查看贡献指南](CONTRIBUTING.md)
+- **GitHub Discussions**：[加入讨论](https://github.com/lora-sys/nano-vllm-interactive-guide/discussions)
+  - 💡 [Ideas](https://github.com/lora-sys/nano-vllm-interactive-guide/discussions/categories/ideas) - 新实验建议、改进建议
+  - ❓ [Q&A](https://github.com/lora-sys/nano-vllm-interactive-guide/discussions/categories/q-a) - 学习问题和概念澄清
+  - 🎨 [Show and Tell](https://github.com/lora-sys/nano-vllm-interactive-guide/discussions/categories/show-and-tell) - 分享你的学习成果
+  - 📢 [Announcements](https://github.com/lora-sys/nano-vllm-interactive-guide/discussions/categories/announcements) - 公告和更新
+
+### 🐛 贡献方式
+
+- 📖 修正源码解释或文档错误
+- 🐛 报告学习过程中的困惑点
+- ✨ 提议新实验或改进现有实验
+- 📊 分享可复现的 benchmark 结果
+- 🔄 更新上游版本差异说明
+
+👉 [查看贡献指南](CONTRIBUTING.md) · [提交 Issue](https://github.com/lora-sys/nano-vllm-interactive-guide/issues)
 
 ---
 
