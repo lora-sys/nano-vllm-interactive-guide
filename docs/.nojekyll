@@ -1,0 +1,4 @@
+---
+# 禁用 Jekyll，让 GitHub Pages 直接托管静态文件
+# VitePress 已经生成了完整的静态网站，不需要 Jekyll 处理
+---

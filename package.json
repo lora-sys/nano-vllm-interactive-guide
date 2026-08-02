@@ -1,0 +1,20 @@
+{
+  "name": "nano-vllm-interactive-guide",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "check:lessons": "node scripts/check-lessons.mjs",
+    "check:html": "node scripts/check-html-labs.mjs",
+    "build:monitor": "node scripts/build-monitor.mjs",
+    "generate:seo": "node scripts/generate-seo.mjs",
+    "generate:llm": "node scripts/generate-llm-txt.mjs",
+    "check": "npm run check:lessons && npm run check:html && npm run generate:llm && npm run docs:build"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.13"
+  }
+}

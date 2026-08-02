@@ -1,0 +1,92 @@
+# 从零读懂 nano-vLLM
+
+很多 nano-vLLM 解读会直接从 `scheduler.py` 或 `block_manager.py` 开始，但初学者缺少三个关键心智模型：请求如何流动、KV Cache 为什么要分页、Prefill 与 Decode 为什么要分开优化。本书将这些机制变成可操作的网页实验，再把每个交互映射回
+
+## 教程章节
+
+- [00 · 学习路线与运行环境](guide/00-start.md): 判断是否需要 GPU，搭建 nano-vLLM 学习与运行环境。
+  • 一条适合自己的学习路线：概念轨、源码轨或真实运行轨。 • 对硬件限制的正确预期，不会把安装失败误认为“自己不适合学”。 • 一个可复用的环境检查清单。
+
+- [01 · 从 Prompt 到第一个 Token](guide/01-first-inference.md): 通过公开 API 追踪一次 nano-vLLM generate 调用。
+  nano-vLLM 有意让公开 API 接近 vLLM：创建 `LLM`、创建 `SamplingParams`，然后调用 `generate()`。
+
+- [02 · 读懂整体架构](guide/02-architecture.md): 建立 nano-vLLM 控制面、数据面与模型层的全局地图。
+  • CPU 控制面：接收请求、管理状态、决定本轮执行什么、维护 KV block 元数据。 • GPU 数据面：把控制面的决定变成张量，执行模型、缓存写入与采样。
+
+- [03 · Sequence：请求的状态机](guide/03-sequence.md): 理解 Sequence 如何记录 token、缓存进度、采样参数和状态。
+  • 原始 prompt 有多少 token？ • 已经生成了多少 completion token？ • 其中多少 token 已经存在 KV Cache？ • 本轮计划处理多少 token？ • 它
+
+- [04 · Scheduler：连续批处理的决策中心](guide/04-scheduler.md): 理解 Prefill 优先、token 预算、Chunked Prefill、Decode 与抢占。
+  04 · Scheduler：连续批处理的决策中心 ─────────────────────────
+
+- [05 · BlockManager：分页 KV Cache](guide/05-kv-cache.md): 理解固定大小 block、block table、引用计数和显存碎片。
+  05 · BlockManager：分页 KV Cache ─────────────────────────────
+
+- [06 · Prefix Cache：复用已经计算过的前缀](guide/06-prefix-cache.md): 理解完整 block 哈希、链式前缀、引用计数与缓存命中边界。
+  06 · Prefix Cache：复用已经计算过的前缀 ────────────────────────────
+
+- [07 · Prefill 与 Decode：两条不同的执行路径](guide/07-prefill-decode.md): 理解两阶段的张量形状、性能特征和调度含义。
+  07 · Prefill 与 Decode：两条不同的执行路径 ───────────────────────────────
+
+- [08 · Attention：把新 K/V 写入正确的缓存槽](guide/08-attention.md): 理解 Prefill/Decode Attention、Triton 缓存写入 kernel 与 slot_mapping。
+  08 · Attention：把新 K/V 写入正确的缓存槽 ──────────────────────────────
+
+- [09 · Sampling：从 logits 选择下一个 token](guide/09-sampling.md): 理解 temperature、softmax 与 nano-vLLM 的随机采样实现。
+  09 · Sampling：从 logits 选择下一个 token ──────────────────────────────────
+
+- [10 · Tensor Parallel：把一层模型拆到多张 GPU](guide/10-tensor-parallel.md): 理解 Column/Row Parallel、QKV 切分、NCCL 与 worker 进程。
+  10 · Tensor Parallel：把一层模型拆到多张 GPU ──────────────────────────────────
+
+- [11 · CUDA Graph：降低 Decode 的启动开销](guide/11-cuda-graph.md): 理解 warmup、固定缓冲区、批次形状捕获与 graph replay。
+  11 · CUDA Graph：降低 Decode 的启动开销 ───────────────────────────────
+
+- [12 · 综合项目：做一次可验证的推理引擎改造](guide/12-capstone.md): 设计实验、记录证据、运行 benchmark，并形成可提交的开源贡献。
+   可观察性：为每轮 Scheduler 输出结构化 trace。 调度实验：调整 Prefill / Decode 优先级或 token 预算策略。 缓存实验：统计 Prefix Cache hit 
+
+## 核心术语
+
+术语表
+───
+
+| 术语 | 本教程中的含义 |
+| --- | --- |
+| Autoregressive | 每次基于已有上下文生成下一个 token |
+| Batch | 一次 GPU 执行中共同处理的一组序列或 token |
+| Continuous Batching | 请求完成后立即补入新请求，而非等待整批结束 |
+| Prefill | 处理 prompt 中尚未缓存的多个 token，建立 KV Cache |
+| Decode | 每轮为每个活跃序列生成一个新 token |
+| KV Cache | 保存历史 token 在每层 Attention 中的 Key / Value |
+| Block | KV Cache 的固定大小物理分配单元 |
+| Block Table | Sequence 的逻辑 block 到物理 block id 映射 |
+| Slot Mapping | 当前输入 token 到 KV Cache 物理槽位的映射 |
+| PagedAttention | 借鉴虚拟内存分页管理可变长度 KV Cache 的方法 |
+| Prefix Cache | 复用相同完整前缀已经计算出的 KV blocks |
+| TTFT | Time To First Token，首 token 延迟 |
+| TPOT | Time Per Output Token，后续每 token 延迟 |
+| Tensor Parallel | 把单层矩阵计算切分到多张 GPU |
+| NCCL | NVIDIA 多 GPU 集合通信库 |
+
+## 快速开始
+
+- 🚀 在线学习: https://lora-sys.github.io/nano-vllm-interactive-guide/
+- 📖 源码: https://github.com/GeeeekExplorer/nano-vllm
+- 📚 本教程: https://github.com/lora-sys/nano-vllm-interactive-guide
+
+## 学习路径
+
+1. **概念轨**（无 GPU）: 完成 13 个 HTML 互动实验 + 每章习题
+2. **源码轨**（Python）: 按章节阅读源码，追踪请求生命周期
+3. **运行轨**（CUDA）: 执行 example.py，调试与 benchmark
+
+## 核心技术
+
+- KV Cache & PagedAttention
+- Prefix Cache 前缀缓存
+- Continuous Batching 连续批处理
+- Prefill & Decode 分离
+- Tensor Parallel 张量并行
+- CUDA Graph 捕获
+
+---
+生成时间: 2026-08-02
+完整版: llm.full.txt

@@ -1,0 +1,903 @@
+# 从零读懂 nano-vLLM：交互式源码教程
+**面向开发者与初学者的开源教程**
+通过 13 个纯 HTML 互动实验 + 13 章中文教程 + 每章课后习题，从一次 generate() 请求出发，逐步理解 nano-vLLM 的完整推理引擎。
+────────────────────────────────────────────────────────────
+## 项目简介
+这本教程解决什么问题？
+───────────
+
+很多 nano-vLLM 解读会直接从 `scheduler.py` 或 `block_manager.py` 开始，但初学者缺少三个关键心智模型：请求如何流动、KV Cache 为什么要分页、Prefill 与 Decode 为什么要分开优化。本书将这些机制变成可操作的网页实验，再把每个交互映射回真实源码。
+
+  ❝ [!IMPORTANT]
+  ❝ 本教程是社区学习项目，不是 `GeeeekExplorer/nano-vllm` 的官方文档。上游项目持续变化，请以源码主分支为最终依据。
+
+────────────────────────────────────────────────────────────
+
+## 教程正文
+
+
+────────────────────────────────────────────────────────────
+
+# 00 · 学习路线与运行环境
+
+**判断是否需要 GPU，搭建 nano-vLLM 学习与运行环境。**
+
+00 · 学习路线与运行环境
+──────────────
+
+!00 · 学习路线与运行环境
+
+学完本节，你会得到
+─────────
+
+• 一条适合自己的学习路线：概念轨、源码轨或真实运行轨。
+• 对硬件限制的正确预期，不会把安装失败误认为“自己不适合学”。
+• 一个可复用的环境检查清单。
+
+先说结论：没有 GPU 也能学
+───────────────
+
+这本书里的 13 个互动场景都是纯 HTML、CSS 与 JavaScript，可以直接在浏览器运行。源码阅读同样不需要 GPU。只有真正执行 nano-vLLM 推理时，才需要适配的 Linux、NVIDIA CUDA 环境以及能够安装 PyTorch、Triton 和 FlashAttention 的 Python 环境。
+
+上游 `pyproject.toml` 当前声明 Python `>=3.10, [!WARNING]
+  ❝ 上游 README 曾使用 `huggingface-cli download --resume-download`。Hugging Face CLI 已演进为 `hf` 命令，本教程使用新写法。上游 issue #179 也记录了旧命令失效问题。
+
+三条学习路线
+──────
+
+| 路线 | 适合你 | 做法 |
+| --- | --- | --- |
+| 概念轨 | 没有 GPU、第一次接触推理系统 | 完成互动实验、术语表和每章习题 |
+| 源码轨 | 会 Python，想读懂架构 | 按章节打开对应文件，手画调用链 |
+| 运行轨 | 有 CUDA 环境，想调试与改造 | 先跑 `example.py`，再加日志与 benchmark |
+
+环境自检
+────
+
+仓库提供了 `examples/check_runtime.py`。它不会安装依赖，只会告诉你当前 Python、CUDA 和关键包是否可用：
+
+```bash
+python examples/check_runtime.py
+```
+
+把环境问题拆成四层：操作系统与驱动、CUDA 可见性、Python 包、模型文件。一次只验证一层，不要一口气重装所有东西。
+
+下一节：第一次推理
+
+────────────────────────────────────────────────────────────
+
+# 01 · 从 Prompt 到第一个 Token
+
+**通过公开 API 追踪一次 nano-vLLM generate 调用。**
+
+01 · 从 Prompt 到第一个 Token
+────────────────────────
+
+!01 · 从 Prompt 到第一个 Token
+
+最小使用方式
+──────
+
+nano-vLLM 有意让公开 API 接近 vLLM：创建 `LLM`、创建 `SamplingParams`，然后调用 `generate()`。
+
+```python
+from nanovllm import LLM, SamplingParams
+
+llm = LLM(
+    "/path/to/Qwen3-0.6B",
+    enforce_eager=True,
+    tensor_parallel_size=1,
+)
+params = SamplingParams(temperature=0.6, max_tokens=64)
+outputs = llm.generate(["Hello, Nano-vLLM."], params)
+print(outputs[0]["text"])
+```
+
+`nanovllm/llm.py` 几乎没有逻辑：`LLM` 只是继承 `LLMEngine`。真正入口位于 `engine/llm_engine.py`。
+
+一次调用的五个阶段
+─────────
+
+  Tokenizer：字符串被编码成 token id。
+  Sequence：请求被包装成带状态、长度、采样参数和 block table 的对象。
+  Scheduler：请求进入 waiting 队列，之后被挑选进 Prefill 或 Decode 批次。
+  ModelRunner：准备 GPU 输入，执行 Qwen3 模型并得到 logits。
+  Sampler：按 temperature 选择下一个 token，回到调度循环。
+
+`generate()` 不是“一次模型调用”，而是一个循环：只要还有未完成请求，就不断 `step()`。每次 step 都要重新调度、执行并更新状态。
+
+为什么先开 `enforce_eager=True`
+──────────────────────────
+
+Eager 模式更容易调试：每一步按照普通 PyTorch 执行，堆栈清楚。等你确认功能正确，再关闭它，让 ModelRunner 捕获 CUDA Graph。学习阶段先追求可观察性，再追求性能。
+
+读源码时只追一条请求
+──────────
+
+第一次阅读不要同时理解多进程、Tensor Parallel 和 CUDA Graph。给一个 prompt，使用单 GPU、Eager 模式，在以下位置加日志：
+
+• `LLMEngine.add_request()`：打印 token 数。
+• `Scheduler.schedule()`：打印 waiting / running。
+• `LLMEngine.step()`：打印 `is_prefill`。
+• `Scheduler.postprocess()`：打印新 token 与完成条件。
+
+这样你会得到一条完整、可验证的请求生命周期。
+
+下一节：整体架构
+
+────────────────────────────────────────────────────────────
+
+# 02 · 读懂整体架构
+
+**建立 nano-vLLM 控制面、数据面与模型层的全局地图。**
+
+02 · 读懂整体架构
+───────────
+
+!02 · 读懂整体架构
+
+先把系统分成两半
+────────
+
+nano-vLLM 最容易理解的切法不是“按文件夹”，而是：
+
+• CPU 控制面：接收请求、管理状态、决定本轮执行什么、维护 KV block 元数据。
+• GPU 数据面：把控制面的决定变成张量，执行模型、缓存写入与采样。
+
+这种分离能让调度算法不直接操作大张量，也让 GPU 计算路径保持紧凑。
+
+核心模块职责
+──────
+
+| 模块 | 文件 | 核心问题 |
+| --- | --- | --- |
+| `LLMEngine` | `engine/llm_engine.py` | 整个服务循环如何运转？ |
+| `Scheduler` | `engine/scheduler.py` | 这一轮选哪些请求和 token？ |
+| `BlockManager` | `engine/block_manager.py` | KV Cache block 如何分配与复用？ |
+| `Sequence` | `engine/sequence.py` | 一个请求现在处于什么状态？ |
+| `ModelRunner` | `engine/model_runner.py` | 如何构造 GPU 输入并运行模型？ |
+| `Qwen3ForCausalLM` | `models/qwen3.py` | Transformer 层如何拼起来？ |
+| `Attention` | `layers/attention.py` | K/V 写入哪里，如何读取缓存？ |
+| `Sampler` | `layers/sampler.py` | logits 如何变成 token？ |
+
+初始化顺序
+─────
+
+`LLMEngine.__init__()` 会：
+
+  从参数构建 `Config`。
+  根据 `tensor_parallel_size` 启动额外 worker 进程。
+  在 rank 0 创建 `ModelRunner`。
+  加载 tokenizer，并把 EOS token id 写回配置。
+  创建 `Scheduler`。
+
+而 `ModelRunner.__init__()` 会初始化 NCCL 进程组、设置 CUDA device、构建 Qwen3、加载权重、warmup、分配 KV Cache，并在非 Eager 模式捕获 CUDA Graph。
+
+推荐的源码阅读顺序
+─────────
+
+不要从 `qwen3.py` 开始。先读控制流，再读计算细节：
+
+```text
+llm.py
+  ↓
+llm_engine.py
+  ↓
+sequence.py → scheduler.py → block_manager.py
+  ↓
+model_runner.py
+  ↓
+attention.py / sampler.py / qwen3.py
+```
+
+当你能口头解释一次请求如何从 waiting 进入 running，再进入 finished，模型结构就不再是孤立代码。
+
+下一节：Sequence 状态机
+
+────────────────────────────────────────────────────────────
+
+# 03 · Sequence：请求的状态机
+
+**理解 Sequence 如何记录 token、缓存进度、采样参数和状态。**
+
+03 · Sequence：请求的状态机
+────────────────────
+
+!03 · Sequence：请求的状态机
+
+Sequence 不只是 token 列表
+─────────────────────
+
+在推理引擎里，一个请求需要同时回答：
+
+• 原始 prompt 有多少 token？
+• 已经生成了多少 completion token？
+• 其中多少 token 已经存在 KV Cache？
+• 本轮计划处理多少 token？
+• 它占用了哪些 block？
+• 是否已经遇到 EOS 或达到 `max_tokens`？
+
+这些信息集中在 `engine/sequence.py` 的 `Sequence` 对象中。
+
+三个状态
+────
+
+```text
+WAITING → RUNNING → FINISHED
+```
+
+• `WAITING`：尚未获得本轮执行资格，通常也还没有完整的 block table。
+• `RUNNING`：已分配缓存资源，参与 Prefill 或 Decode。
+• `FINISHED`：遇到 EOS 或生成长度上限，随后释放 block。
+
+四种长度不要混淆
+────────
+
+| 字段 / 属性 | 含义 |
+| --- | --- |
+| `num_tokens` | 当前总 token 数，prompt + completion |
+| `num_prompt_tokens` | 初始 prompt 长度，创建后不变 |
+| `num_cached_tokens` | 已经写入 KV Cache 的 token 数 |
+| `num_scheduled_tokens` | 本轮被 Scheduler 选中的 token 数 |
+
+特别注意：scheduled 不等于 cached。Scheduler 先计划，ModelRunner 执行成功后，postprocess 才更新 cached 数量。
+
+为什么实现 `__getstate__` / `__setstate__`
+─────────────────────────────────────
+
+多 GPU worker 之间需要传递 Sequence 的必要状态。Prefill 时需要完整 token 列表；Decode 时通常只需要最后一个 token 和缓存元数据。自定义序列化能减少进程通信数据量。
+
+block table 是逻辑地址表
+──────────────────
+
+`Sequence.block_table` 保存该请求使用的物理 KV block id。token 的逻辑位置通过：
+
+```text
+logical_block = token_position // block_size
+physical_block = block_table[logical_block]
+slot = physical_block * block_size + offset
+```
+
+映射到 KV Cache 的具体槽位。下一章 Scheduler 和后续 BlockManager 都依赖这张表。
+
+下一节：Scheduler
+
+────────────────────────────────────────────────────────────
+
+# 04 · Scheduler：连续批处理的决策中心
+
+**理解 Prefill 优先、token 预算、Chunked Prefill、Decode 与抢占。**
+
+04 · Scheduler：连续批处理的决策中心
+─────────────────────────
+
+!04 · Scheduler：连续批处理的决策中心
+
+Scheduler 每轮只回答一个问题
+───────────────────
+
+  ❝ 在资源有限的情况下，这一轮让哪些 Sequence 处理多少 token？
+
+它同时受到三类约束：
+
+• `max_num_seqs`：一个批次最多容纳多少序列。
+• `max_num_batched_tokens`：本轮最多处理多少 token。
+• KV Cache block 是否足够。
+
+Prefill 阶段
+──────────
+
+Scheduler 先查看 waiting 队列。对队首请求：
+
+  询问 BlockManager 能否分配，并返回可命中的缓存 block 数。
+  计算仍需执行的 prompt token。
+  检查本轮 token 预算。
+  分配 block，并设置 `num_scheduled_tokens`。
+  把请求移到 running。
+
+当一个超长 prompt 超过剩余预算时，nano-vLLM 允许第一个请求做 Chunked Prefill，即只处理一部分 prompt；但若本轮已经选了其他请求，就不会再塞入一个无法完整容纳的长请求，以保持逻辑简单。
+
+Decode 阶段
+─────────
+
+没有可调度 Prefill 后，Scheduler 从 running 队列选择请求。Decode 中每个序列通常只需要处理最后一个 token，但可能需要新 block。如果空闲 block 不足，调度器会回退或抢占序列，释放其缓存，之后让它重新进入等待。
+
+为什么要连续批处理
+─────────
+
+静态 batching 必须等待整批请求一起结束；连续批处理允许某个请求完成后立即腾出位置，引入新请求。这样 GPU 不必被最慢序列拖住。
+
+公平性与吞吐的取舍
+─────────
+
+Prefill 优先能让新请求尽快进入系统，但超长 prompt 可能占用大量 token 预算；Decode 批次越大，总吞吐通常越高，但单个用户的每 token 延迟可能变差。生产系统会加入更复杂的优先级、预算和延迟目标，nano-vLLM 保留了最小但清晰的核心。
+
+下一节：分页 KV Cache
+
+────────────────────────────────────────────────────────────
+
+# 05 · BlockManager：分页 KV Cache
+
+**理解固定大小 block、block table、引用计数和显存碎片。**
+
+05 · BlockManager：分页 KV Cache
+─────────────────────────────
+
+!05 · BlockManager：分页 KV Cache
+
+KV Cache 为什么会成为瓶颈
+─────────────────
+
+自回归生成中，每一层 Attention 都需要读取历史 token 的 Key 和 Value。随着上下文增长，KV Cache 也持续增长。若为每个请求预留一块“最大长度连续显存”，会产生大量浪费；若频繁申请不同大小连续区域，又会出现外部碎片。
+
+PagedAttention 的核心思想来自操作系统虚拟内存：把 KV Cache 切成固定大小 block，让每个 Sequence 通过 block table 把逻辑位置映射到任意物理 block。
+
+BlockManager 的数据结构
+──────────────────
+
+• `blocks`：所有 block 对象。
+• `free_block_ids`：空闲 block 队列。
+• `used_block_ids`：已使用 block 集合。
+• `hash_to_block_id`：用于 Prefix Cache 的 hash 索引。
+• `ref_count`：一个 block 被多少 Sequence 共享。
+
+分配与释放
+─────
+
+`_allocate_block()` 从空闲队列取一个 id，重置 block，并加入 used 集合。释放时引用计数减到 0，block id 回到空闲队列。
+
+分页不会消除所有浪费：每个 Sequence 的最后一个 block 可能没有填满，这叫内部碎片。但它显著减少了“必须连续”和大规模预留带来的浪费。
+
+新 token 何时需要新 block
+───────────────────
+
+当追加 token 后恰好跨入一个新逻辑 block，`can_append()` 会检查是否至少还有一个空闲 block；`may_append()` 再真正分配。
+
+注意源码中的边界判断与 append 时机紧密相关。阅读时要把 `len(seq) % block_size` 和“新 token 已经 / 尚未追加”一起考虑，不能孤立看一个条件。
+
+PagedAttention 不是只有内存管理
+───────────────────────
+
+仅有 block table 还不够。Attention kernel 必须能够根据 block table 从离散物理位置读取 K/V。nano-vLLM 在 Decode 路径把 `block_tables` 与 `context_lens` 传给带 KV Cache 支持的 FlashAttention 调用。
+
+下一节：Prefix Cache
+
+────────────────────────────────────────────────────────────
+
+# 06 · Prefix Cache：复用已经计算过的前缀
+
+**理解完整 block 哈希、链式前缀、引用计数与缓存命中边界。**
+
+06 · Prefix Cache：复用已经计算过的前缀
+────────────────────────────
+
+!06 · Prefix Cache：复用已经计算过的前缀
+
+哪些场景会共享前缀
+─────────
+
+• 大量请求使用相同 system prompt。
+• 同一份长文档被不同问题重复引用。
+• 多轮对话的历史部分相同。
+• Few-shot 示例固定，只变化最后的用户输入。
+
+如果每次都重新做相同前缀的 Prefill，会浪费 GPU 计算和带宽。Prefix Cache 让后来的 Sequence 直接复用已有完整 KV block。
+
+为什么按“完整 block”缓存
+────────────────
+
+一个 block 只有在 token 已填满并稳定后，才适合形成可复用缓存条目。部分 block 仍可能继续追加 token，直接共享会产生写冲突和语义复杂度。
+
+链式 hash
+───────
+
+BlockManager 不是只对当前 block 的 token 做 hash，而是把前一个 block 的 hash 作为 prefix 输入：
+
+```text
+h0 = hash(block0)
+h1 = hash(h0, block1)
+h2 = hash(h1, block2)
+```
+
+这样同样的局部 token block 出现在不同前缀后面，不会被错误认为是同一个完整上下文。
+
+命中流程
+────
+
+`can_allocate(seq)` 从第一个完整 block 开始计算 hash：
+
+• hash 存在，且 block token 内容一致：命中，继续下一个 block。
+• hash 不存在或内容不同：停止命中。
+• 计算新请求还需要多少 block，若空闲不足返回失败。
+
+分配时，命中 block 的 `ref_count` 增加；新 block 才从 free 队列获取。
+
+缓存不是越多越好
+────────
+
+Prefix Cache 会占用 block，旧条目何时淘汰、hash 冲突如何处理、缓存命中是否值得维护，都属于生产系统需要进一步设计的策略。nano-vLLM 的实现适合作为最小正确模型，而不是完整缓存产品。
+
+下一节：Prefill 与 Decode
+
+────────────────────────────────────────────────────────────
+
+# 07 · Prefill 与 Decode：两条不同的执行路径
+
+**理解两阶段的张量形状、性能特征和调度含义。**
+
+07 · Prefill 与 Decode：两条不同的执行路径
+───────────────────────────────
+
+!07 · Prefill 与 Decode：两条不同的执行路径
+
+同一个 Transformer，两种工作负载
+──────────────────────
+
+Prefill 处理 prompt 中尚未缓存的多个 token，目的是一次性建立这些 token 的 KV Cache。它通常拥有较大的 token 维度，矩阵乘法并行度高，偏计算密集。
+
+Decode 每个活跃 Sequence 每轮通常只输入最新一个 token，却要读取整个历史 KV Cache。它的矩阵尺寸较小，容易被内存带宽、kernel launch 和调度开销影响。
+
+nano-vLLM 如何区分
+──────────────
+
+Scheduler 返回 `(seqs, is_prefill)`。ModelRunner 据此进入不同输入准备路径：
+
+• Prefill：拼接多条 Sequence 的 token，构建累计序列长度 `cu_seqlens`，支持 variable-length FlashAttention。
+• Decode：每条 Sequence 提供最后一个 token、当前 context length、block table 和 slot mapping。
+
+为什么不能把两者当成同一批
+─────────────
+
+它们需要的元数据不同，Attention 调用不同，理想 batch 策略也不同。把 Prefill 与 Decode 混在一个简单 kernel 中会增加实现复杂度，并可能让两个阶段都得不到最佳效率。
+
+常见性能指标
+──────
+
+| 指标 | 更受哪个阶段影响 | 用户感受 |
+| --- | --- | --- |
+| TTFT（首 token 时间） | 排队 + Prefill | 点发送后多久看到第一个字 |
+| TPOT（每输出 token 时间） | Decode | 后续文字流动速度 |
+| 总吞吐 tokens/s | 两者与 batch | 系统整体容量 |
+
+只报告总 tokens/s 可能掩盖交互体验。一个吞吐很高的配置，仍可能因为等待聚批而拥有很差的 TTFT。
+
+观察张量，不要只看函数名
+────────────
+
+调试时打印 `input_ids.shape`、`positions.shape`、`slot_mapping.shape` 和 `block_tables.shape`。当你能从形状判断当前是 Prefill 还是 Decode，就真正理解了两条路径。
+
+下一节：Attention
+
+────────────────────────────────────────────────────────────
+
+# 08 · Attention：把新 K/V 写入正确的缓存槽
+
+**理解 Prefill/Decode Attention、Triton 缓存写入 kernel 与 slot_mapping。**
+
+08 · Attention：把新 K/V 写入正确的缓存槽
+──────────────────────────────
+
+!08 · Attention：把新 K/V 写入正确的缓存槽
+
+Attention 层承担两件事
+────────────────
+
+  计算当前 query 对上下文 key/value 的注意力输出。
+  把当前新 token 对应的 K/V 写入持久 KV Cache，供以后 Decode 使用。
+
+nano-vLLM 的 `layers/attention.py` 使用 FlashAttention，并定义一个很小的 Triton kernel：`store_kvcache_kernel`。
+
+slot_mapping 是什么
+────────────────
+
+控制面已经通过 Sequence 的 block table 决定每个 token 应该落在哪个物理槽位。ModelRunner 把这个结果整理成 `slot_mapping`：每个输入 token 对应一个整数 slot。
+
+Triton kernel 对每个 token：
+
+```text
+slot = slot_mapping[token_index]
+cache[slot] = current_key_or_value
+```
+
+真实实现还需要处理 head 维度、stride 和无效 slot，但核心就是一次 scatter 写入。
+
+Prefill Attention
+─────────────────
+
+Prefill 中多条请求长度不同。ModelRunner 把 token 拼接起来，并提供累计长度，让 `flash_attn_varlen_func` 知道每条序列的边界。新的 K/V 在计算前后写入缓存。
+
+Decode Attention
+────────────────
+
+Decode 只输入每条序列最新 token。Attention 通过 `block_tables` 和 `context_lens` 读取离散 KV block，调用带 KV Cache 的 FlashAttention 路径。
+
+为什么这里适合 Triton
+──────────────
+
+缓存写入操作很简单，但如果用 Python 循环逐 token 复制，会产生严重开销。Triton 允许用短小 kernel 并行处理 token 与 head 维度，代码仍比手写 CUDA C++ 更容易阅读。
+
+阅读时重点检查形状
+─────────
+
+• `key`: `[N, num_kv_heads, head_dim]`
+• `value`: 同形状
+• `slot_mapping`: `[N]`
+• 展平后的缓存每个 slot 容纳 `num_kv_heads * head_dim` 个元素
+
+形状断言不是多余代码，它们保护了最危险的显存写入路径。
+
+下一节：Sampling
+
+────────────────────────────────────────────────────────────
+
+# 09 · Sampling：从 logits 选择下一个 token
+
+**理解 temperature、softmax 与 nano-vLLM 的随机采样实现。**
+
+09 · Sampling：从 logits 选择下一个 token
+──────────────────────────────────
+
+!09 · Sampling：从 logits 选择下一个 token
+
+模型输出还不是文字
+─────────
+
+Qwen3 最后一层为词表中的每个 token 输出一个 logit。Sampler 必须把这些分数转成一个具体 token id，之后 tokenizer 才能解码成文字。
+
+nano-vLLM 的最小 `Sampler` 做三件事：
+
+```python
+logits = logits.float() / temperature
+probs = softmax(logits)
+sample = argmax(probs / Exp(1))
+```
+
+最后一步利用指数随机变量实现与 categorical sampling 等价的选择技巧，避免显式调用更复杂的采样接口。
+
+Temperature
+───────────
+
+• `temperature  1`：缩小差异，分布更平，更随机。
+• 非常接近 0 时趋向 greedy，但上游 `SamplingParams` 当前明确不允许 greedy sampling，并要求 temperature 大于一个小阈值。
+
+为什么先转 float
+───────────
+
+模型可能使用 float16 或 bfloat16。softmax 对数值稳定性敏感，先转 float32 能降低溢出或精度损失风险。之后只返回 token id，额外开销有限。
+
+最小实现省略了什么
+─────────
+
+生产采样器通常还支持：top-k、top-p、重复惩罚、logit bias、停止词、结构化输出、多候选 beam 等。nano-vLLM 的目标是展示推理引擎主干，因此只保留 temperature 与最大长度 / EOS 控制。
+
+随机性与可复现
+───────
+
+同一个 prompt 不一定得到相同输出。做 benchmark 时，性能输入长度可以固定，但若验证输出内容，还需要控制随机种子、模型版本、精度和采样配置。
+
+下一节：Tensor Parallel
+
+────────────────────────────────────────────────────────────
+
+# 10 · Tensor Parallel：把一层模型拆到多张 GPU
+
+**理解 Column/Row Parallel、QKV 切分、NCCL 与 worker 进程。**
+
+10 · Tensor Parallel：把一层模型拆到多张 GPU
+──────────────────────────────────
+
+!10 · Tensor Parallel：把一层模型拆到多张 GPU
+
+为什么不是简单地复制模型
+────────────
+
+数据并行会在每张 GPU 放完整模型，适合训练或并行处理独立批次；但当单个模型放不进一张 GPU，或者希望单次前向由多 GPU 协作时，需要 Tensor Parallel，把层内矩阵切分。
+
+两种基本线性层
+───────
+
+Column Parallel
+
+按输出维度切权重矩阵。每张 GPU 计算一部分输出列。QKV 投影和 MLP 的上投影常用这种方式，因为后续计算也可以继续使用分片输出。
+
+Row Parallel
+
+按输入维度切权重矩阵。每张 GPU 计算局部和，随后通常通过 `all_reduce` 汇总完整输出。Attention 输出投影和 MLP 下投影常见这种方式。
+
+nano-vLLM 的实现位置
+───────────────
+
+• `layers/linear.py`：并行线性层、权重加载器和通信。
+• `layers/embed_head.py`：词嵌入与 LM Head 的词表并行。
+• `models/qwen3.py`：根据 world size 计算每个 rank 的 head 数和维度。
+• `engine/model_runner.py`：每个 rank 初始化 NCCL 进程组与对应 CUDA device。
+
+多进程控制
+─────
+
+rank 0 负责主控制流，其他 rank 作为 worker。源码使用共享内存传递序列化调用参数，并用事件 / barrier 协调。每张 GPU 都执行同一个逻辑操作，但持有不同权重分片。
+
+必须满足可整除
+───────
+
+总 attention head 数、KV head 数、相关隐藏维度必须能被 tensor parallel size 整除。源码中的 assert 不是保守限制，而是保证每个 rank 得到一致分片。
+
+通信可能抵消收益
+────────
+
+更多 GPU 不一定更快。小模型或小 batch 时，NCCL 通信、进程同步和 kernel 启动可能比计算本身更显著。Tensor Parallel 首先解决容量问题，其次才是性能问题。
+
+下一节：CUDA Graph
+
+────────────────────────────────────────────────────────────
+
+# 11 · CUDA Graph：降低 Decode 的启动开销
+
+**理解 warmup、固定缓冲区、批次形状捕获与 graph replay。**
+
+11 · CUDA Graph：降低 Decode 的启动开销
+───────────────────────────────
+
+!11 · CUDA Graph：降低 Decode 的启动开销
+
+Eager 模式的隐藏成本
+─────────────
+
+普通 PyTorch 每轮 Decode 都会从 CPU 发起许多 GPU kernel。单个 kernel 很快时，Python、dispatcher 与 kernel launch 的固定开销会变得显著。
+
+CUDA Graph 允许把一段固定 GPU 工作流捕获下来，之后只更新预分配输入缓冲区并 replay，减少 CPU 发射次数。
+
+nano-vLLM 如何捕获
+──────────────
+
+ModelRunner 会为一组 batch size 预先捕获 graph，例如小 batch 的 1、2、4、8，以及更大的固定间隔。捕获过程：
+
+  创建足够大的静态 `input_ids`、`positions`、`slot_mapping`、`context_lens`、`block_tables` 与输出缓冲区。
+  设置对应 batch size 的 Context。
+  先 warmup 一次，触发必要初始化。
+  在 `torch.cuda.graph(...)` 中再次执行模型，完成捕获。
+  保存 graph 和共享 graph pool。
+
+为什么形状必须稳定
+─────────
+
+Graph 记录的是固定内存地址和操作拓扑。若每次输入 shape 都变化，就无法直接 replay。因此运行时会把当前 batch 映射到某个已捕获 batch size，并在静态缓冲区里填充数据。
+
+`enforce_eager` 的价值
+───────────────────
+
+• `True`：不捕获 graph，适合调试、验证新功能、观察真实堆栈。
+• `False`：使用 graph，适合稳定 Decode 路径和性能测量。
+
+任何涉及动态控制流、不同 shape 或新的内存分配的修改，都应先在 Eager 模式验证，再确认可被 graph 捕获。
+
+CUDA Graph 不是免费加速
+─────────────────
+
+它需要额外 warmup、图池内存和固定缓冲区；捕获多个 batch size 也增加初始化时间。对长 Prefill 或大矩阵计算，launch 开销占比小，收益可能不如 Decode 明显。
+
+下一节：综合项目
+
+────────────────────────────────────────────────────────────
+
+# 12 · 综合项目：做一次可验证的推理引擎改造
+
+**设计实验、记录证据、运行 benchmark，并形成可提交的开源贡献。**
+
+12 · 综合项目：做一次可验证的推理引擎改造
+───────────────────────
+
+!12 · 综合项目：做一次可验证的推理引擎改造
+
+最终目标不是“读完”，而是能提出并验证一个改动
+───────────────────────
+
+选择一个足够小、能测量的课题：
+
+  可观察性：为每轮 Scheduler 输出结构化 trace。
+  调度实验：调整 Prefill / Decode 优先级或 token 预算策略。
+  缓存实验：统计 Prefix Cache hit blocks 与节省 token 数。
+  采样扩展：加入 top-k，并写概率单元测试。
+  文档贡献：为一个核心模块补充架构图、形状表和最小示例。
+
+推荐的实验闭环
+───────
+
+```text
+问题 → 假设 → 最小改动 → 正确性测试 → 性能测量 → 结论 → 回滚条件
+```
+
+不要从“我要让它更快”开始。一个可验证假设应该像：
+
+  ❝ 在共享长 system prompt 的工作负载中，记录 Prefix Cache 命中率后，我预计 Prefill token 工作量会下降；但若请求前缀高度离散，维护缓存索引不会带来明显收益。
+
+Benchmark 最低要求
+──────────────
+
+• 固定 commit、模型、权重精度和硬件。
+• 记录 Python、PyTorch、CUDA、Triton、FlashAttention 版本。
+• 明确输入长度、输出长度与并发分布。
+• 先 warmup，再多次测量。
+• 同时报吞吐和延迟，不只挑最好的一次。
+• 修改前后使用同一测试脚本。
+
+上游 README 的示例 benchmark 使用 Qwen3-0.6B、256 条序列，并报告 Nano-vLLM 与 vLLM 的总输出 token、耗时和吞吐。这个数字只代表特定硬件与配置，不应直接推广到其他机器。
+
+推荐项目：Scheduler Trace Viewer
+───────────────────────────
+
+给 `schedule()` 与 `postprocess()` 增加可选事件输出：
+
+```json
+{
+  "step": 12,
+  "phase": "decode",
+  "waiting": 3,
+  "running": 16,
+  "scheduled_seq_ids": [1, 4, 8],
+  "batched_tokens": 3,
+  "free_blocks": 120
+}
+```
+
+然后做一个本地 HTML 页面读取 JSONL，把 waiting、running、token budget 和 block 使用率画成时间线。它不会改变核心算法，却能证明你已经理解跨模块数据流，也是非常适合作品集与上游 PR 的贡献。
+
+完成定义
+────
+
+• [ ] 能解释一次请求的完整生命周期。
+• [ ] 能区分 Prefill 与 Decode 的性能特征。
+• [ ] 能手算 block table 到 slot mapping。
+• [ ] 能指出 Prefix Cache 的命中边界。
+• [ ] 能在 Eager 模式定位问题。
+• [ ] 能设计公平的 benchmark。
+• [ ] 能提交一份包含证据的 README 或 PR。
+
+────────────────────────────────────────────────────────────
+
+## 参考资料
+
+### 源码地图
+
+nano-vLLM 源码地图
+──────────────
+
+本页对应上游 `GeeeekExplorer/nano-vllm` 主分支的核心结构。教程调研快照日期为 2026-08-02；上游持续演进，请始终查看最新源码。
+
+```text
+nanovllm/
+├── config.py                   # 运行参数与 Hugging Face 配置
+├── llm.py                      # 公开 LLM 类型
+├── sampling_params.py          # temperature / max_tokens / ignore_eos
+├── engine/
+│   ├── llm_engine.py           # 请求入口、主循环、多 GPU worker 启动
+│   ├── scheduler.py            # waiting/running、Prefill/Decode 决策
+│   ├── sequence.py             # 请求状态与 token/cache 元数据
+│   ├── block_manager.py        # KV blocks、引用计数、Prefix Cache
+│   └── model_runner.py         # GPU 输入、KV Cache、CUDA Graph、执行
+├── layers/
+│   ├── attention.py            # FlashAttention 与 Triton KV 写入
+│   ├── linear.py               # Tensor Parallel 线性层
+│   ├── embed_head.py           # 词表并行 Embedding / LM Head
+│   ├── rotary_embedding.py     # RoPE
+│   ├── layernorm.py            # RMSNorm
+│   ├── activation.py           # SiLU-and-Mul
+│   └── sampler.py              # temperature + 随机采样
+├── models/
+│   └── qwen3.py                # Qwen3 Transformer 组装
+└── utils/
+    ├── context.py              # 当前 Prefill/Decode 元数据上下文
+    └── loader.py               # safetensors 权重加载与分片
+```
+
+按问题找文件
+──────
+
+| 你想回答的问题 | 首先打开 |
+| --- | --- |
+| API 怎样进入引擎？ | `llm.py` → `llm_engine.py` |
+| 为什么某个请求没被执行？ | `scheduler.py` |
+| KV 显存为何不足？ | `block_manager.py`、`model_runner.py` |
+| 前缀缓存为何没命中？ | `block_manager.py` |
+| token 写到哪个缓存位置？ | `model_runner.py`、`attention.py` |
+| 多 GPU 如何切权重？ | `linear.py`、`embed_head.py`、`qwen3.py` |
+| Graph 模式为何报动态 shape？ | `model_runner.py` |
+| 输出为什么更随机？ | `sampling_params.py`、`sampler.py` |
+
+一次 step 的调用链
+────────────
+
+```text
+LLMEngine.step
+  ├─ Scheduler.schedule
+  │   ├─ BlockManager.can_allocate / allocate
+  │   └─ BlockManager.can_append / may_append
+  ├─ ModelRunner.call("run", seqs, is_prefill)
+  │   ├─ prepare_prefill 或 prepare_decode
+  │   ├─ Qwen3ForCausalLM.forward
+  │   └─ Sampler.forward
+  └─ Scheduler.postprocess
+      ├─ hash_blocks
+      ├─ append_token
+      └─ finished → deallocate
+```
+
+### 术语表
+
+术语表
+───
+
+| 术语 | 本教程中的含义 |
+| --- | --- |
+| Autoregressive | 每次基于已有上下文生成下一个 token |
+| Batch | 一次 GPU 执行中共同处理的一组序列或 token |
+| Continuous Batching | 请求完成后立即补入新请求，而非等待整批结束 |
+| Prefill | 处理 prompt 中尚未缓存的多个 token，建立 KV Cache |
+| Decode | 每轮为每个活跃序列生成一个新 token |
+| KV Cache | 保存历史 token 在每层 Attention 中的 Key / Value |
+| Block | KV Cache 的固定大小物理分配单元 |
+| Block Table | Sequence 的逻辑 block 到物理 block id 映射 |
+| Slot Mapping | 当前输入 token 到 KV Cache 物理槽位的映射 |
+| PagedAttention | 借鉴虚拟内存分页管理可变长度 KV Cache 的方法 |
+| Prefix Cache | 复用相同完整前缀已经计算出的 KV blocks |
+| TTFT | Time To First Token，首 token 延迟 |
+| TPOT | Time Per Output Token，后续每 token 延迟 |
+| Tensor Parallel | 把单层矩阵计算切分到多张 GPU |
+| NCCL | NVIDIA 多 GPU 集合通信库 |
+| CUDA Graph | 捕获固定 GPU 操作图并低开销回放 |
+| Eager Mode | 普通动态 PyTorch 执行，便于调试 |
+| Logits | 模型对词表每个 token 输出的未归一化分数 |
+| Temperature | 调整采样分布尖锐或平坦程度的参数 |
+| RoPE | Rotary Position Embedding，旋转位置编码 |
+| Triton | 用 Python 风格 DSL 编写 GPU kernel 的工具 |
+
+### 资料来源
+
+资料来源与版本说明
+─────────
+
+主要来源
+────
+
+  GeeeekExplorer/nano-vllm — 教程的主要源码对象，MIT License。
+  nano-vLLM README — 功能、安装、示例与 benchmark。
+  PagedAttention 论文 — 分页 KV Cache 与 vLLM 的原始系统论文。
+  Hugging Face Hub CLI — 当前 `hf download` 用法。
+  VitePress Deployment — GitHub Pages 部署方式。
+  GitHub Pages custom workflows — Pages artifact 与 deploy action。
+  PyTorch CUDA semantics / CUDAGraph — CUDA Graph API 概念。
+
+调研快照
+────
+
+• 教程建立日期：2026-08-02。
+• 上游仓库当日公开页面显示约 1,200 行 Python 核心实现，并包含 Prefix caching、Tensor Parallelism、Torch compilation 与 CUDA graph。
+• 教程不复制完整上游源码，只引用小片段、文件名与教学性伪代码。
+• 上游主分支、依赖和 API 可能变化；遇到冲突时以上游当前代码为准。
+
+非官方声明
+─────
+
+本仓库是独立社区教程，与 nano-vLLM 作者或维护者没有官方隶属关系。`nano-vLLM` 名称仅用于指明学习对象。
+
+
+────────────────────────────────────────────────────────────
+
+## 贡献与许可
+
+欢迎提交 Issue 和 Pull Request！
+
+- 📖 修正源码解释
+- 🐛 报告小白常见误区
+- ✨ 改进互动实验
+- 📊 增加可复现 benchmark
+
+本项目代码与内容采用 MIT License。
+
+上游 nano-vLLM 同样采用 MIT License，版权归原作者所有。
+
+────────────────────────────────────────────────────────────
+
+生成时间: 2026-08-02
+项目地址: https://github.com/lora-sys/nano-vllm-interactive-guide
+在线教程: https://lora-sys.github.io/nano-vllm-interactive-guide/

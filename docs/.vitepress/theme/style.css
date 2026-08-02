@@ -1,0 +1,80 @@
+:root {
+  --vp-c-brand-1: #7c5cff;
+  --vp-c-brand-2: #9279ff;
+  --vp-c-brand-3: #6244db;
+  --vp-c-brand-soft: rgba(124, 92, 255, .16);
+  --nano-cyan: #40e0d0;
+  --nano-yellow: #ffd166;
+}
+
+.dark {
+  --vp-c-bg: #080b14;
+  --vp-c-bg-alt: #0d1220;
+  --vp-c-bg-soft: #111829;
+  --vp-c-bg-elv: #151d31;
+  --vp-c-divider: rgba(255,255,255,.1);
+}
+
+.VPHomeHero .name { max-width: 800px; }
+.VPHomeHero .text { max-width: 900px; font-size: clamp(30px, 5vw, 56px); line-height: 1.08; }
+.VPHomeHero .tagline { max-width: 760px; }
+.vp-doc img { border-radius: 18px; border: 1px solid var(--vp-c-divider); }
+.vp-doc h2 { border-top: 0; margin-top: 3.2rem; }
+.vp-doc table { display: table; width: 100%; }
+
+.html-lab {
+  margin: 28px 0 34px;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 18px;
+  background: var(--vp-c-bg-soft);
+  box-shadow: 0 20px 60px rgba(0,0,0,.16);
+}
+.html-lab__header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 18px; border-bottom: 1px solid var(--vp-c-divider);
+}
+.html-lab__header div { display: grid; gap: 3px; }
+.html-lab__header a { font-size: 13px; white-space: nowrap; }
+.html-lab__eyebrow { color: var(--nano-cyan); font-size: 10px; letter-spacing: .15em; }
+.html-lab iframe { display: block; width: 100%; border: 0; background: #080b14; }
+
+.exercise-card {
+  margin: 36px 0; padding: 22px; border-radius: 18px;
+  border: 1px solid rgba(124,92,255,.35);
+  background: linear-gradient(145deg, rgba(124,92,255,.12), rgba(64,224,208,.06));
+}
+.exercise-card.is-complete { border-color: rgba(64,224,208,.5); }
+.exercise-card__topline { display:flex; justify-content:space-between; color: var(--vp-c-text-2); font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+.exercise-card h3 { margin: 14px 0 16px; font-size: 19px; }
+.exercise-card__choices { display:grid; gap:10px; }
+.exercise-card__choices button {
+  display:flex; align-items:center; gap:10px; width:100%; padding:12px 14px; text-align:left;
+  color:var(--vp-c-text-1); border:1px solid var(--vp-c-divider); border-radius:12px; background:var(--vp-c-bg-elv); cursor:pointer;
+}
+.exercise-card__choices button:hover, .exercise-card__choices button.selected { border-color:var(--vp-c-brand-1); transform:translateY(-1px); }
+.exercise-card__choices button span { display:grid; place-items:center; width:24px; height:24px; border-radius:7px; background:var(--vp-c-brand-soft); }
+.exercise-card__actions { display:flex; gap:10px; margin-top:16px; }
+.exercise-card__actions button { padding:9px 14px; border:1px solid var(--vp-c-divider); border-radius:10px; background:transparent; color:var(--vp-c-text-1); cursor:pointer; }
+.exercise-card__actions .primary { color:white; background:var(--vp-c-brand-1); border-color:var(--vp-c-brand-1); }
+.exercise-card__actions button:disabled { opacity:.45; cursor:not-allowed; }
+.exercise-card__feedback, .exercise-card__task { margin-top:16px; padding:14px 16px; border-radius:12px; background:var(--vp-c-bg-elv); }
+.exercise-card__feedback.correct { border-left:3px solid var(--nano-cyan); }
+.exercise-card__feedback.wrong { border-left:3px solid #ff6b8a; }
+.exercise-card__feedback p, .exercise-card__task p { margin:6px 0 0; }
+.exercise-card__task { border-left:3px solid var(--nano-yellow); }
+
+.course-progress { margin:30px 0; padding:22px; border:1px solid var(--vp-c-divider); border-radius:18px; background:var(--vp-c-bg-soft); }
+.course-progress__summary { display:grid; grid-template-columns:180px 1fr; gap:20px; align-items:center; }
+.course-progress__summary div:first-child { display:flex; justify-content:space-between; gap:16px; }
+.course-progress__bar { height:10px; overflow:hidden; border-radius:999px; background:var(--vp-c-bg-elv); }
+.course-progress__bar i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--vp-c-brand-1),var(--nano-cyan)); transition:width .35s ease; }
+.course-progress__grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; margin-top:18px; }
+.course-progress__grid span { padding:8px 10px; border-radius:9px; color:var(--vp-c-text-2); background:var(--vp-c-bg-elv); font-size:12px; }
+.course-progress__grid span.done { color:var(--nano-cyan); }
+
+@media (max-width: 640px) {
+  .html-lab__header { align-items:flex-start; }
+  .course-progress__summary { grid-template-columns:1fr; }
+  .exercise-card { padding:16px; }
+}

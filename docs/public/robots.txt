@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lora-sys.github.io/nano-vllm-interactive-guide/sitemap.xml
+
+# Allow search engines to crawl all content
+Disallow:
+
+# Crawl-delay for polite crawling
+Crawl-delay: 1
