@@ -1,0 +1,18 @@
+{
+  "# issues": {
+    "daysUntilStale": 60,
+    "daysUntilClose": 14,
+    "exemptLabels": ["pinned", "enhancement", "good-first-issue", "good-for-beginner"],
+    "staleLabel": "stale",
+    "markComment": "## ⚠️ 此 Issue 已标记为过期\n\n此 Issue 在 60 天内没有活动。它将在 14 天后被自动关闭。\n\n如果这个问题仍然有效，请回复此 Issue 或移除 \`stale\` 标签。\n\n---\n\n*此消息由 [Stale Bot](https://github.com/actions/stale) 自动发送。*",
+    "closeComment": "## 此 Issue 已自动关闭\n\n此 Issue 已长时间没有活动且已被标记为过期。它现在已自动关闭。\n\n如果这个问题仍然相关，请随时重新打开 Issue。\n\n---\n\n*此消息由 [Stale Bot](https://github.com/actions/stale) 自动发送。*"
+  },
+  "# pull-requests": {
+    "daysUntilStale": 30,
+    "daysUntilClose": 7,
+    "exemptLabels": ["work-in-progress", "wip", "draft"],
+    "staleLabel": "stale",
+    "markComment": "## ⚠️ 此 PR 已标记为过期\n\n此 PR 在 30 天内没有活动。它将在 7 天后被自动关闭。\n\n如果这个 PR 仍在进行中，请回复此 PR 或添加 \`work-in-progress\` 标签。\n\n---\n\n*此消息由 [Stale Bot](https://github.com/actions/stale) 自动发送。*",
+    "closeComment": "## 此 PR 已自动关闭\n\n此 PR 长时间没有活动且已被标记为过期。它现在已自动关闭。\n\n如果这个 PR 仍然相关，请随时重新打开。\n\n---\n\n*此消息由 [Stale Bot](https://github.com/actions/stale) 自动发送。*"
+  }
+}

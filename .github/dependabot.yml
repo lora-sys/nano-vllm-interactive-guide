@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # GitHub Actions 自动更新
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - ci-cd
+      - dependencies
+    commit-message:
+      prefix: "ci"
+      prefix-development: "ci"
+      include: scope
+    reviewers:
+      - lora-sys
+    open-pull-requests-limit: 3

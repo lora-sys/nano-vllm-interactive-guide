@@ -2,6 +2,9 @@
   "name": "nano-vllm-interactive-guide",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "docs:dev": "vitepress docs",
     "docs:build": "vitepress build docs",

@@ -1,0 +1,15 @@
+# Git 属性配置
+
+## 行尾处理
+* text=auto eol=lf
+
+## 合并策略
+*.md merge=union
+
+## Diff 配置
+*.html diff=html
+*.svg diff=svg
+*.md diff=markdown
+
+## 导出排除
+.gitattributes export-ignore
