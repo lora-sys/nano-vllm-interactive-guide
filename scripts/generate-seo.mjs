@@ -56,13 +56,7 @@ function generateRobotsTxt() {
   return `User-agent: *
 Allow: /
 
-Sitemap: ${BASE_URL}/sitemap.xml
-
-# Allow search engines to crawl all content
-Disallow:
-
-# Crawl-delay for polite crawling
-Crawl-delay: 1`
+Sitemap: ${BASE_URL}/sitemap.xml`
 }
 
 async function main() {

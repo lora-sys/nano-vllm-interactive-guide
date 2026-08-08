@@ -5,3 +5,4 @@ docs/.vitepress/dist/
 .vision-cache/
 *.local
 
+.playwright-mcp/
