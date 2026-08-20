@@ -1,0 +1,63 @@
+<svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">nano-vLLM Interactive Guide</title>
+  <desc id="desc">An interactive learning guide for vLLM internals, covering scheduling, PagedAttention and KV Cache.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#081423"/>
+      <stop offset="1" stop-color="#102A38"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#3DD6B0"/>
+      <stop offset="1" stop-color="#5BA7FF"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <circle cx="1110" cy="-20" r="300" fill="#3DD6B0" fill-opacity="0.08"/>
+  <circle cx="210" cy="670" r="280" fill="#5BA7FF" fill-opacity="0.08"/>
+  <rect x="72" y="62" width="286" height="42" rx="21" fill="#173646" stroke="#3DD6B0" stroke-opacity="0.65"/>
+  <text x="96" y="89" fill="#BFF8EA" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="1.8">NANO-vLLM · INTERACTIVE GUIDE</text>
+  <text x="72" y="202" fill="#F6FBFF" font-family="Inter, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-2">Learn vLLM Internals</text>
+  <text x="72" y="280" fill="#F6FBFF" font-family="Inter, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-2">Interactively</text>
+  <rect x="72" y="320" width="92" height="7" rx="3.5" fill="url(#accent)"/>
+  <text x="72" y="382" fill="#C9D9E7" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="500">No-GPU Labs · Source Anchors · Runtime Path</text>
+  <text x="72" y="430" fill="#8FA9BC" font-family="Inter, Arial, sans-serif" font-size="21">Understand how requests become batches, blocks, and tokens.</text>
+  <g transform="translate(702 135) scale(0.85)">
+    <path d="M138 112H240" stroke="#3DD6B0" stroke-width="4" stroke-linecap="round"/>
+    <path d="M230 101L248 112L230 123" stroke="#3DD6B0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M386 112H488" stroke="#5BA7FF" stroke-width="4" stroke-linecap="round"/>
+    <path d="M478 101L496 112L478 123" stroke="#5BA7FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect width="142" height="224" rx="18" fill="#102838" stroke="#3DD6B0" stroke-width="2"/>
+    <rect x="18" y="24" width="106" height="34" rx="8" fill="#183D4B"/>
+    <text x="71" y="47" text-anchor="middle" fill="#D4FFF4" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700">SCHEDULER</text>
+    <rect x="22" y="78" width="98" height="21" rx="5" fill="#3DD6B0" fill-opacity="0.82"/>
+    <rect x="22" y="111" width="74" height="21" rx="5" fill="#3DD6B0" fill-opacity="0.56"/>
+    <rect x="22" y="144" width="108" height="21" rx="5" fill="#3DD6B0" fill-opacity="0.32"/>
+    <text x="71" y="198" text-anchor="middle" fill="#9AB5C7" font-family="Inter, Arial, sans-serif" font-size="14">continuous batches</text>
+    <rect x="250" width="142" height="224" rx="18" fill="#132F43" stroke="#5BA7FF" stroke-width="2"/>
+    <rect x="268" y="24" width="106" height="34" rx="8" fill="#1C4560"/>
+    <text x="321" y="47" text-anchor="middle" fill="#E0F2FF" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700">PAGED</text>
+    <text x="321" y="69" text-anchor="middle" fill="#E0F2FF" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700">ATTENTION</text>
+    <g fill="#5BA7FF">
+      <rect x="270" y="94" width="27" height="27" rx="4"/><rect x="303" y="94" width="27" height="27" rx="4" fill-opacity="0.68"/><rect x="336" y="94" width="27" height="27" rx="4" fill-opacity="0.4"/>
+      <rect x="270" y="127" width="27" height="27" rx="4" fill-opacity="0.68"/><rect x="303" y="127" width="27" height="27" rx="4"/><rect x="336" y="127" width="27" height="27" rx="4" fill-opacity="0.68"/>
+    </g>
+    <text x="321" y="198" text-anchor="middle" fill="#9AB5C7" font-family="Inter, Arial, sans-serif" font-size="14">attention blocks</text>
+    <rect x="500" width="142" height="224" rx="18" fill="#153039" stroke="#F5C55B" stroke-width="2"/>
+    <rect x="518" y="24" width="106" height="34" rx="8" fill="#3F3820"/>
+    <text x="571" y="47" text-anchor="middle" fill="#FFF2C8" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700">KV CACHE</text>
+    <g stroke="#F5C55B" stroke-width="2">
+      <rect x="521" y="91" width="26" height="26" rx="4"/><rect x="554" y="91" width="26" height="26" rx="4"/><rect x="587" y="91" width="26" height="26" rx="4"/>
+      <rect x="521" y="124" width="26" height="26" rx="4"/><rect x="554" y="124" width="26" height="26" rx="4"/><rect x="587" y="124" width="26" height="26" rx="4"/>
+    </g>
+    <circle cx="534" cy="104" r="6" fill="#F5C55B"/><circle cx="600" cy="137" r="6" fill="#F5C55B"/>
+    <text x="571" y="198" text-anchor="middle" fill="#BFC5A9" font-family="Inter, Arial, sans-serif" font-size="14">memory reuse</text>
+  </g>
+  <path d="M702 430C838 474 1018 474 1188 417" stroke="url(#accent)" stroke-width="2" stroke-opacity="0.65" stroke-dasharray="8 10"/>
+  <text x="702" y="505" fill="#BFF8EA" font-family="Inter, Arial, sans-serif" font-size="23" font-weight="700">13 interactive chapters</text>
+  <text x="702" y="542" fill="#8FA9BC" font-family="Inter, Arial, sans-serif" font-size="19">Community learning project · MIT License</text>
+  <text x="72" y="584" fill="#6F8A9C" font-family="Inter, Arial, sans-serif" font-size="17">github.com/lora-sys/nano-vllm-interactive-guide</text>
+</svg>

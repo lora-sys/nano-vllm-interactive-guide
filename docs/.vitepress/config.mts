@@ -51,7 +51,7 @@ if (onGitHubActions) {
 export default defineConfig({
   lang: 'zh-CN',
   title: '从零读懂 nano-vLLM',
-  description: '面向开发者与初学者的 nano-vLLM 交互式源码教程',
+  description: 'Interactive, source-anchored learning guide to nano-vLLM and vLLM inference internals.',
   base,
   cleanUrls: true,
   lastUpdated: true,
@@ -61,24 +61,32 @@ export default defineConfig({
     ['meta', { name: 'author', content: 'lora-sys' }],
     ['meta', { name: 'robots', content: 'index, follow' }],
     ['meta', { name: 'og:type', content: 'website' }],
-    ['meta', { name: 'og:title', content: '从零读懂 nano-vLLM - 交互式源码教程' }],
-    ['meta', { name: 'og:description', content: '面向开发者与初学者。通过 13 个纯 HTML 互动实验 + 13 章中文教程，从一次 generate() 请求出发，逐步理解 nano-vLLM 的完整推理引擎。' }],
-    ['meta', { name: 'og:image', content: 'https://lora-sys.github.io/nano-vllm-interactive-guide/docs/public/illustrations/02-architecture.svg' }],
+    ['meta', { name: 'og:title', content: 'nano-vLLM Interactive Guide | Learn vLLM internals interactively' }],
+    ['meta', { name: 'og:description', content: 'Chinese-first, browser-based labs and source anchors for PagedAttention, batching, KV Cache, CUDA Graphs, and vLLM inference internals.' }],
+    ['meta', { name: 'og:image', content: 'https://lora-sys.github.io/nano-vllm-interactive-guide/social/nano-vllm-interactive-guide-preview.png' }],
+    ['meta', { name: 'og:image:width', content: '1280' }],
+    ['meta', { name: 'og:image:height', content: '640' }],
+    ['meta', { name: 'og:image:alt', content: 'Learn vLLM internals interactively: Scheduler, PagedAttention, and KV Cache' }],
     ['meta', { name: 'og:url', content: 'https://lora-sys.github.io/nano-vllm-interactive-guide/' }],
-    ['meta', { name: 'og:site_name', content: 'nano-vLLM 交互式教程' }],
+    ['meta', { name: 'og:site_name', content: 'nano-vLLM Interactive Guide' }],
+    ['meta', { name: 'og:locale', content: 'zh_CN' }],
+    ['meta', { name: 'og:locale:alternate', content: 'en_US' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:title', content: '从零读懂 nano-vLLM' }],
-    ['meta', { name: 'twitter:description', content: '面向开发者与初学者的交互式源码教程，通过 13 个 HTML 实验 + 13 章教程理解大模型推理引擎' }],
-    ['meta', { name: 'twitter:image', content: 'https://lora-sys.github.io/nano-vllm-interactive-guide/docs/public/illustrations/02-architecture.svg' }],
+    ['meta', { name: 'twitter:title', content: 'nano-vLLM Interactive Guide' }],
+    ['meta', { name: 'twitter:description', content: 'Interactive, no-GPU learning labs and source anchors for vLLM inference internals.' }],
+    ['meta', { name: 'twitter:image', content: 'https://lora-sys.github.io/nano-vllm-interactive-guide/social/nano-vllm-interactive-guide-preview.png' }],
+    ['meta', { name: 'twitter:image:alt', content: 'Learn vLLM internals interactively: Scheduler, PagedAttention, and KV Cache' }],
     ['link', { rel: 'icon', href: `${base}favicon.svg` }],
     ['link', { rel: 'canonical', href: 'https://lora-sys.github.io/nano-vllm-interactive-guide/' }],
     ['script', { type: 'application/ld+json', innerHTML: JSON.stringify({
       "@context": "https://schema.org",
       "@type": "WebSite",
-      "name": "从零读懂 nano-vLLM",
-      "description": "面向开发者与初学者的 nano-vLLM 交互式源码教程",
+      "name": "nano-vLLM Interactive Guide",
+      "alternateName": "从零读懂 nano-vLLM",
+      "description": "Chinese-first interactive learning guide to nano-vLLM and vLLM inference internals, with browser labs and source anchors.",
       "url": "https://lora-sys.github.io/nano-vllm-interactive-guide/",
-      "inLanguage": "zh-CN",
+      "image": "https://lora-sys.github.io/nano-vllm-interactive-guide/social/nano-vllm-interactive-guide-preview.png",
+      "inLanguage": ["zh-CN", "en"],
       "educationalLevel": "intermediate",
       "learningResourceType": "tutorial",
       "about": [
@@ -107,6 +115,7 @@ export default defineConfig({
     search: { provider: 'local' },
     nav: [
       { text: '开始学习', link: '/guide/00-start' },
+      { text: 'English', link: '/en/' },
       { text: '源码地图', link: '/reference/source-map' },
       { text: '术语表', link: '/reference/glossary' },
       { text: '上游项目', link: 'https://github.com/GeeeekExplorer/nano-vllm' }
@@ -149,12 +158,13 @@ export default defineConfig({
         { text: '参考资料', items: [
           { text: '源码地图', link: '/reference/source-map' },
           { text: '术语表', link: '/reference/glossary' },
-          { text: '资料来源与版本说明', link: '/reference/sources' }
+          { text: '资料来源与版本说明', link: '/reference/sources' },
+          { text: '上游兼容性', link: '/reference/upstream-compatibility' }
         ] }
       ]
     },
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/GeeeekExplorer/nano-vllm' }
+      { icon: 'github', link: 'https://github.com/lora-sys/nano-vllm-interactive-guide' }
     ],
     outline: { level: [2, 3], label: '本页目录' },
     docFooter: { prev: '上一节', next: '下一节' },
