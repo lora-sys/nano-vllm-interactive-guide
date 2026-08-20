@@ -7,6 +7,16 @@ description: 理解 warmup、固定缓冲区、批次形状捕获与 graph repla
 
 ![11 · CUDA Graph：降低 Decode 的启动开销](/illustrations/11-cuda.svg)
 
+## 先看动画：稳定 Decode 如何从 launch 走向 replay
+
+<video controls preload="metadata" playsinline style="width:100%; border:1px solid var(--vp-c-divider); border-radius:12px; background:#0b1020;">
+  <source src="/animations/cuda-graph-replay.mp4" type="video/mp4" />
+  <track kind="subtitles" src="/animations/cuda-graph-replay.zh-CN.srt" srclang="zh-CN" label="中文" default />
+  您的浏览器不支持 HTML5 视频播放。
+</video>
+
+> 观看时先区分三个条件：稳定 shape、静态缓冲区与已捕获容量。CUDA Graph 减少重复 CPU 发射，但不替代模型计算或 KV Cache 读取；下文代码锚点为概念化阅读路径，并非逐行源码。
+
 ## Eager 模式的隐藏成本
 
 普通 PyTorch 每轮 Decode 都会从 CPU 发起许多 GPU kernel。单个 kernel 很快时，Python、dispatcher 与 kernel launch 的固定开销会变得显著。

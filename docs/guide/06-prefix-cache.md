@@ -7,6 +7,16 @@ description: 理解完整 block 哈希、链式前缀、引用计数与缓存命
 
 ![06 · Prefix Cache：复用已经计算过的前缀](/illustrations/06-prefix.svg)
 
+## 先看动画：完整前缀如何安全复用
+
+<video controls preload="metadata" playsinline style="width:100%; border:1px solid var(--vp-c-divider); border-radius:12px; background:#0b1020;">
+  <source src="/animations/prefix-cache-hash-chain.mp4" type="video/mp4" />
+  <track kind="subtitles" src="/animations/prefix-cache-hash-chain.zh-CN.srt" srclang="zh-CN" label="中文" default />
+  您的浏览器不支持 HTML5 视频播放。
+</video>
+
+> 观看时只抓住三个判断：只复用完整 block；链式 hash 代表完整前缀上下文；命中 block 通过 `ref_count` 被安全共享。下文的代码锚点是概念化阅读路径，并不等同于逐行源码。
+
 ## 哪些场景会共享前缀
 
 - 大量请求使用相同 system prompt。

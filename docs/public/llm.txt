@@ -13,19 +13,19 @@
 - [02 · 读懂整体架构](guide/02-architecture.md): 建立 nano-vLLM 控制面、数据面与模型层的全局地图。
   • CPU 控制面：接收请求、管理状态、决定本轮执行什么、维护 KV block 元数据。 • GPU 数据面：把控制面的决定变成张量，执行模型、缓存写入与采样。
 
-- [03 · Sequence：请求的状态机](guide/03-sequence.md): 理解 Sequence 如何记录 token、缓存进度、采样参数和状态。
-  • 原始 prompt 有多少 token？ • 已经生成了多少 completion token？ • 其中多少 token 已经存在 KV Cache？ • 本轮计划处理多少 token？ • 它
+- [03 · Sequence：请求的状态机](guide/03-sequence.md): 通过动画、实验与代码锚点理解请求状态、token 计划和缓存进度。
+   ❝ 一个请求已经是 `RUNNING`，并且 Scheduler 已经安排了 token，为什么 `num_cached_tokens` 仍可能是 0？
 
-- [04 · Scheduler：连续批处理的决策中心](guide/04-scheduler.md): 理解 Prefill 优先、token 预算、Chunked Prefill、Decode 与抢占。
+- [04 · Scheduler：连续批处理的决策中心](guide/04-scheduler.md): 通过动画与互动实验理解 Prefill、Decode、token 预算和 Chunked Prefill。
   04 · Scheduler：连续批处理的决策中心 ─────────────────────────
 
-- [05 · BlockManager：分页 KV Cache](guide/05-kv-cache.md): 理解固定大小 block、block table、引用计数和显存碎片。
+- [05 · BlockManager：分页 KV Cache](guide/05-kv-cache.md): 通过动画与预测实验理解 block table、追加边界、内部碎片与引用计数。
   05 · BlockManager：分页 KV Cache ─────────────────────────────
 
 - [06 · Prefix Cache：复用已经计算过的前缀](guide/06-prefix-cache.md): 理解完整 block 哈希、链式前缀、引用计数与缓存命中边界。
   06 · Prefix Cache：复用已经计算过的前缀 ────────────────────────────
 
-- [07 · Prefill 与 Decode：两条不同的执行路径](guide/07-prefill-decode.md): 理解两阶段的张量形状、性能特征和调度含义。
+- [07 · Prefill 与 Decode：两条不同的执行路径](guide/07-prefill-decode.md): 通过动画与预测实验理解 is_prefill 分支、输入形状、KV Cache 读取与 TTFT/TPOT。
   07 · Prefill 与 Decode：两条不同的执行路径 ───────────────────────────────
 
 - [08 · Attention：把新 K/V 写入正确的缓存槽](guide/08-attention.md): 理解 Prefill/Decode Attention、Triton 缓存写入 kernel 与 slot_mapping。
@@ -88,5 +88,5 @@
 - CUDA Graph 捕获
 
 ---
-生成时间: 2026-08-02
+生成时间: 2026-08-20
 完整版: llm.full.txt

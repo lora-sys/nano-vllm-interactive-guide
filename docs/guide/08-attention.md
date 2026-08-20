@@ -7,6 +7,16 @@ description: 理解 Prefill/Decode Attention、Triton 缓存写入 kernel 与 sl
 
 ![08 · Attention：把新 K/V 写入正确的缓存槽](/illustrations/08-attention.svg)
 
+## 先看动画：一个新 K/V 如何找到物理写入槽
+
+<video controls preload="metadata" playsinline style="width:100%; border:1px solid var(--vp-c-divider); border-radius:12px; background:#0b1020;">
+  <source src="/animations/attention-slot-mapping.mp4" type="video/mp4" />
+  <track kind="subtitles" src="/animations/attention-slot-mapping.zh-CN.srt" srclang="zh-CN" label="中文" default />
+  您的浏览器不支持 HTML5 视频播放。
+</video>
+
+> 观看时先抓住一条线索：控制面把逻辑位置转换为 `slot_mapping`；Attention kernel 再按这个地址表并行写入新 K/V。下文的代码锚点是概念化阅读路径，并不等同于逐行源码。
+
 ## Attention 层承担两件事
 
 1. 计算当前 query 对上下文 key/value 的注意力输出。

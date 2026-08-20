@@ -1,3 +1,257 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scheduler 与连续批处理</title><style>
-:root{color-scheme:dark;--bg:#080b14;--panel:#101728;--line:#26304a;--text:#eef2ff;--muted:#8f9bb7;--brand:#7c5cff;--cyan:#40e0d0;--yellow:#ffd166;--red:#ff6b8a}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,rgba(124,92,255,.18),transparent 36%),var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}.app{max-width:1100px;margin:auto;padding:24px}.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:20px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.16em}.head h1{font-size:24px;margin:5px 0}.head p{margin:0;color:var(--muted);max-width:680px}.badge{padding:7px 10px;border:1px solid var(--line);border-radius:999px;color:var(--yellow);font-size:12px}.grid{display:grid;grid-template-columns:300px 1fr;gap:16px}.panel{padding:16px;border:1px solid var(--line);border-radius:16px;background:rgba(16,23,40,.92)}.panel h2{font-size:13px;margin:0 0 14px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.controls{display:grid;gap:14px}.control{display:grid;gap:6px}.control label{font-size:12px;color:var(--muted)}input,select,textarea,button{font:inherit}input[type=text],input[type=number],textarea,select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:#0b1120;color:var(--text)}input[type=range]{width:100%;accent-color:var(--brand)}button{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#151d31;color:var(--text);cursor:pointer}button:hover{border-color:var(--brand);transform:translateY(-1px)}button.primary{background:var(--brand);border-color:var(--brand);color:#fff}.stage{min-height:390px;position:relative;overflow:hidden}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.chip{padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#0c1323;color:var(--muted);font-size:12px}.chip.active{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 3px rgba(64,224,208,.08)}.metric{display:grid;gap:3px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1120}.metric span{color:var(--muted);font-size:11px}.metric strong{font-size:19px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.note{margin-top:14px;padding:12px 14px;border-left:3px solid var(--yellow);background:rgba(255,209,102,.07);color:var(--muted);font-size:12px;line-height:1.55}.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.node{padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#10182a;transition:.2s}.node.active{border-color:var(--cyan);box-shadow:0 0 24px rgba(64,224,208,.18);transform:translateY(-3px)}.arrow{color:var(--muted)}.blocks{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}.block{aspect-ratio:1;border:1px solid var(--line);border-radius:7px;background:#0b1120;display:grid;place-items:center;font-size:10px;color:var(--muted)}.block.a{background:rgba(124,92,255,.42);border-color:#7c5cff}.block.b{background:rgba(64,224,208,.28);border-color:#40e0d0}.block.c{background:rgba(255,209,102,.25);border-color:#ffd166}.bar{height:12px;background:#0b1120;border:1px solid var(--line);border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--cyan));transition:width .3s}.log{height:170px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:12px;background:#060911;font:12px/1.55 ui-monospace,SFMono-Regular,monospace;color:#aab5cf}.token{display:inline-grid;place-items:center;min-width:34px;padding:8px;border-radius:9px;margin:4px;background:rgba(124,92,255,.18);border:1px solid rgba(124,92,255,.5)}.token.hit{background:rgba(64,224,208,.16);border-color:var(--cyan)}.matrix{display:grid;gap:3px}.cell{height:28px;border:1px solid var(--line);border-radius:4px;background:#10182a}.cell.hot{background:rgba(124,92,255,.55)}.cell.warm{background:rgba(64,224,208,.35)}.footer{margin-top:14px;color:var(--muted);font-size:11px}.pulse{animation:pulse .8s ease}@keyframes pulse{50%{transform:scale(1.03);box-shadow:0 0 30px rgba(124,92,255,.3)}}@media(max-width:760px){.app{padding:15px}.grid{grid-template-columns:1fr}.head{display:grid}.stage{min-height:340px}.metrics{grid-template-columns:1fr}.blocks{grid-template-columns:repeat(8,1fr)}}
-</style></head><body><main class="app"><header class="head"><div><div class="eyebrow">NANO-VLLM LAB</div><h1>Scheduler 与连续批处理</h1><p>添加不同长度的请求，改变 token 预算，观察 Prefill、Chunked Prefill 和 Decode 的选择。</p></div><span class="badge">概念模拟，不执行真实模型</span></header><div class="grid"><aside class="panel"><h2>控制台</h2><div class="controls"><div class="control"><label>新请求 Prompt 长度</label><input id="len" type="number" min="1" max="80" value="18"></div><div class="control"><label>本轮 token 预算 <b id="budgetVal">32</b></label><input id="budget" type="range" min="8" max="96" step="8" value="32"></div><button id="add">加入 waiting</button><button class="primary" id="step">执行 schedule()</button><button id="decode">切换为 Decode 轮</button><button id="clear">清空</button></div></aside><section class="panel stage"><h2>队列与本轮批次</h2><div class="metrics"><div class="metric"><span>Waiting</span><strong id="waitingN">0</strong></div><div class="metric"><span>Running</span><strong id="runningN">0</strong></div><div class="metric"><span>本轮 tokens</span><strong id="used">0</strong></div></div><div id="queue" style="margin-top:18px"></div><div class="log" id="log" style="margin-top:16px">添加请求开始模拟。</div></section></div><div class="footer">所有计算仅用于建立直觉；具体张量形状、性能与 tokenizer 结果以真实环境和上游源码为准。</div></main><script>let waiting=[],running=[],id=1,decode=false;const budget=document.querySelector('#budget');budget.oninput=()=>document.querySelector('#budgetVal').textContent=budget.value;function render(msg=''){document.querySelector('#waitingN').textContent=waiting.length;document.querySelector('#runningN').textContent=running.length;document.querySelector('#queue').innerHTML='<b>waiting</b> '+waiting.map(x=>`<span class="chip">#${x.id} · ${x.rem}t</span>`).join(' ')+'<br><br><b>running</b> '+running.map(x=>`<span class="chip active">#${x.id} · ${x.rem}t</span>`).join(' ');if(msg)document.querySelector('#log').textContent=msg}document.querySelector('#add').onclick=()=>{waiting.push({id:id++,rem:+document.querySelector('#len').value});render('新 Sequence 进入 waiting 队列。')};document.querySelector('#step').onclick=()=>{let left=+budget.value,chosen=[];if(!decode){while(waiting.length&&left>0){let x=waiting[0];let take=Math.min(x.rem,left);if(take<x.rem&&chosen.length>0)break;x.rem-=take;left-=take;chosen.push(`#${x.id}:${take}t${x.rem?'(chunk)':''}`);if(x.rem===0){waiting.shift();running.push(x)}else break}}else{for(const x of running){if(left<=0)break;left--;chosen.push(`#${x.id}:1t`)}}document.querySelector('#used').textContent=+budget.value-left;render((decode?'Decode':'Prefill')+' 本轮：'+(chosen.join(', ')||'无可调度请求'))};document.querySelector('#decode').onclick=()=>{decode=!decode;document.querySelector('#decode').textContent=decode?'切换为 Prefill 轮':'切换为 Decode 轮';render('当前模式：'+(decode?'Decode，每个序列通常 1 token':'Prefill，可批量处理 prompt token'))};document.querySelector('#clear').onclick=()=>{waiting=[];running=[];id=1;document.querySelector('#used').textContent=0;render('已清空。')};render()</script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scheduler 与连续批处理</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080b14;--panel:#101728;--panel-2:#0b1120;--line:#26304a;--text:#eef2ff;--muted:#8f9bb7;--brand:#7c5cff;--cyan:#40e0d0;--yellow:#ffd166;--red:#ff6b8a;--green:#8ce99a}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 14% 0%,rgba(124,92,255,.18),transparent 35%),var(--bg);color:var(--text);font-family:Inter,"Noto Sans CJK SC",ui-sans-serif,system-ui,-apple-system,sans-serif}.app{max-width:1160px;margin:auto;padding:24px}.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.16em}.head h1{font-size:26px;margin:5px 0}.head p{margin:0;color:var(--muted);max-width:720px;line-height:1.55}.badge{padding:7px 10px;border:1px solid var(--line);border-radius:999px;color:var(--yellow);font-size:12px;white-space:nowrap}.lab-path{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}.path-step{display:flex;gap:9px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(16,23,40,.78);font-size:12px;color:var(--muted)}.path-step b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#18233a;color:var(--text);font-size:11px}.path-step.active{border-color:var(--cyan);color:var(--text)}.path-step.active b{background:var(--cyan);color:#07121a}.grid{display:grid;grid-template-columns:310px 1fr;gap:16px}.panel{padding:16px;border:1px solid var(--line);border-radius:16px;background:rgba(16,23,40,.92)}.panel h2{font-size:12px;margin:0 0 13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.controls{display:grid;gap:13px}.control{display:grid;gap:6px}.control label{font-size:12px;color:var(--muted)}input,select,button{font:inherit}input[type=number],select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--text)}input[type=range]{width:100%;accent-color:var(--brand)}button{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#151d31;color:var(--text);cursor:pointer;text-align:left}button:hover{border-color:var(--brand)}button.primary{background:var(--brand);border-color:var(--brand);color:#fff;text-align:center;font-weight:700}.small{font-size:11px;color:var(--muted);line-height:1.5}.divider{height:1px;background:var(--line);margin:3px 0}.switch{display:flex;gap:9px;align-items:flex-start;font-size:12px;color:var(--muted);line-height:1.45}.switch input{accent-color:var(--cyan);margin-top:2px}.stage{min-height:530px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.metric{display:grid;gap:3px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}.metric span{color:var(--muted);font-size:11px}.metric strong{font-size:21px}.budget-head{display:flex;justify-content:space-between;gap:12px;align-items:end;margin:19px 0 8px}.budget-head b{font-size:13px}.budget-head span{font:11px ui-monospace,SFMono-Regular,monospace;color:var(--muted)}.budget-grid{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}.token-slot{height:16px;border:1px solid var(--line);border-radius:4px;background:#09101d}.token-slot.decode{background:rgba(255,209,102,.9);border-color:var(--yellow)}.token-slot.prefill{background:rgba(64,224,208,.78);border-color:var(--cyan)}.token-slot.chunk{background:rgba(64,224,208,.48);border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:9px;font-size:11px;color:var(--muted)}.legend i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px}.board{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:18px}.lane{border:1px solid var(--line);border-radius:13px;background:#0a101c;padding:12px;min-height:113px}.lane h3{margin:0 0 10px;font:700 12px ui-monospace,SFMono-Regular,monospace;letter-spacing:.06em}.lane.wait h3{color:var(--muted)}.lane.run h3{color:var(--yellow)}.request-list{display:flex;flex-wrap:wrap;gap:7px}.request{padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:#111a2b;font:12px ui-monospace,SFMono-Regular,monospace}.request.waiting{color:#c4cae0}.request.running{border-color:var(--yellow);color:var(--yellow);background:rgba(255,209,102,.1)}.request .phase{display:block;margin-top:3px;font:10px Inter,"Noto Sans CJK SC",sans-serif;color:var(--muted)}.empty{font-size:12px;color:var(--muted);padding:12px 0}.status-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:13px;margin-top:15px}.log{min-height:120px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#060911;font:12px/1.58 ui-monospace,SFMono-Regular,monospace;color:#aab5cf;white-space:pre-wrap}.insight{padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(124,92,255,.08);font-size:12px;line-height:1.6;color:var(--muted)}.insight strong{display:block;color:var(--text);margin-bottom:5px}.insight.good{border-color:rgba(140,233,154,.55);background:rgba(140,233,154,.08)}.insight.warn{border-color:rgba(255,209,102,.55);background:rgba(255,209,102,.06)}.run-summary{margin-top:15px;padding:13px;border-left:3px solid var(--cyan);background:rgba(64,224,208,.06);color:var(--muted);font-size:12px;line-height:1.55}.run-summary b{color:var(--text)}.footer{margin-top:14px;color:var(--muted);font-size:11px;line-height:1.5}@media(max-width:760px){.app{padding:15px}.head{display:grid}.badge{width:max-content}.lab-path{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.metrics,.board,.status-grid{grid-template-columns:1fr}.stage{min-height:0}.budget-grid{grid-template-columns:repeat(12,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="head">
+      <div>
+        <div class="eyebrow">NANO-VLLM · SCHEDULER LAB</div>
+        <h1>把调度变成一次可解释的选择</h1>
+        <p>你先预测 token 预算会怎样分配，再运行概念模拟，并用队列、预算、阶段与状态迁移解释差异。</p>
+      </div>
+      <span class="badge">概念模拟，不执行真实模型</span>
+    </header>
+
+    <section class="lab-path" aria-label="学习路径">
+      <div class="path-step active" id="pathSetup"><b>1</b><span><strong>设定场景</strong><br>创建请求与预算</span></div>
+      <div class="path-step" id="pathPredict"><b>2</b><span><strong>写下预测</strong><br>先承诺你的判断</span></div>
+      <div class="path-step" id="pathExplain"><b>3</b><span><strong>解释差异</strong><br>把结果连回原理</span></div>
+    </section>
+
+    <div class="grid">
+      <aside class="panel">
+        <h2>控制与任务</h2>
+        <div class="controls">
+          <button id="preset"><strong>装载 / 重置对比任务：8 / 24 / 60 tokens</strong><br><span class="small">保留当前预算，方便比较 32 与 64 的调度差异。</span></button>
+          <div class="control">
+            <label for="len">新请求 Prompt 长度</label>
+            <input id="len" type="number" min="1" max="96" value="18">
+          </div>
+          <button id="add">加入 waiting 队列</button>
+          <div class="control">
+            <label for="budget">本轮 token 预算 <b id="budgetVal">32</b></label>
+            <input id="budget" type="range" min="8" max="96" step="8" value="32">
+          </div>
+          <label class="switch"><input id="chunkPolicy" type="checkbox" checked><span><strong>允许最后一个 Chunked Prefill</strong><br>开启时，预算不足的最后一个 prompt 可先处理一部分；关闭时使用 nano-vLLM 的保守教学规则。</span></label>
+          <div class="divider"></div>
+          <div class="control">
+            <label for="prediction">第 2 步：预算 64 时，你预测 #3（60t）会怎样？</label>
+            <select id="prediction">
+              <option value="">先选择你的预测</option>
+              <option value="waiting">继续留在 waiting</option>
+              <option value="chunk">做 Chunked Prefill</option>
+              <option value="complete">完整 Prefill 后进入 running</option>
+            </select>
+          </div>
+          <button class="primary" id="step">执行 schedule()</button>
+          <button id="decode">切换为 Decode 轮</button>
+          <button id="check">核对我的预测</button>
+          <button id="clear">清空并重新开始</button>
+        </div>
+      </aside>
+
+      <section class="panel stage">
+        <h2>本轮工作台</h2>
+        <div class="metrics">
+          <div class="metric"><span>Waiting</span><strong id="waitingN">0</strong></div>
+          <div class="metric"><span>Running</span><strong id="runningN">0</strong></div>
+          <div class="metric"><span>本轮 tokens</span><strong id="used">0</strong></div>
+        </div>
+
+        <div class="budget-head"><b>本轮 token 预算</b><span id="budgetStatus">32 可用 · 尚未调度</span></div>
+        <div class="budget-grid" id="budgetGrid" aria-label="本轮 token 预算分配"></div>
+        <div class="legend"><span><i style="background:var(--yellow)"></i>Decode</span><span><i style="background:var(--cyan)"></i>完整 Prefill</span><span><i style="background:var(--red)"></i>Chunked Prefill</span><span><i style="background:#09101d;border:1px solid var(--line)"></i>剩余预算</span></div>
+
+        <div class="board">
+          <section class="lane wait"><h3>WAITING</h3><div class="request-list" id="waitingList"></div></section>
+          <section class="lane run"><h3>RUNNING</h3><div class="request-list" id="runningList"></div></section>
+        </div>
+
+        <div class="status-grid">
+          <div class="log" id="log">先装载对比任务，或加入自己的请求。然后在运行前写下预测。</div>
+          <aside class="insight" id="insight"><strong>你的解释锚点</strong>使用四个词读结果：<b>队列</b>、<b>预算</b>、<b>阶段</b>、<b>状态迁移</b>。运行后这里会把它们串成一句话。</aside>
+        </div>
+        <div class="run-summary" id="summary"><b>还没有调度。</b> Scheduler 每轮不是挑“固定的一批人”，而是在可用预算内重新选择这一轮要完成的 token 工作。</div>
+      </section>
+    </div>
+    <footer class="footer">提示：本实验将策略显式化，方便建立机制直觉。真实 vLLM 的优先级、KV Cache、抢占和版本实现会更复杂；请以实际源码与运行环境为准。</footer>
+  </main>
+
+  <script>
+    let waiting = [];
+    let running = [];
+    let id = 1;
+    let decodeMode = false;
+    let lastRun = null;
+    const el = (selector) => document.querySelector(selector);
+    const budget = el('#budget');
+
+    function requestChip(item, state) {
+      const phase = state === 'running' ? (decodeMode ? 'Decode ready' : 'Prefill complete') : '等待预算与顺序';
+      return `<div class="request ${state}">#${item.id} · ${item.rem}t<span class="phase">${phase}</span></div>`;
+    }
+
+    function renderBudget() {
+      const total = Number(budget.value);
+      const cells = Array.from({ length: total }, () => '');
+      if (lastRun) {
+        let cursor = 0;
+        lastRun.allocations.forEach((allocation) => {
+          for (let i = 0; i < allocation.take && cursor + i < total; i += 1) cells[cursor + i] = allocation.kind;
+          cursor += allocation.take;
+        });
+      }
+      el('#budgetGrid').innerHTML = cells.map((kind) => `<span class="token-slot ${kind}"></span>`).join('');
+      const used = lastRun ? lastRun.used : 0;
+      el('#budgetStatus').textContent = `${total - used} 剩余 · ${used} 已安排`;
+    }
+
+    function render(message) {
+      el('#waitingN').textContent = waiting.length;
+      el('#runningN').textContent = running.length;
+      el('#used').textContent = lastRun ? lastRun.used : 0;
+      el('#waitingList').innerHTML = waiting.length ? waiting.map((item) => requestChip(item, 'waiting')).join('') : '<span class="empty">队列为空</span>';
+      el('#runningList').innerHTML = running.length ? running.map((item) => requestChip(item, 'running')).join('') : '<span class="empty">尚无运行中的请求</span>';
+      if (message) el('#log').textContent = message;
+      renderBudget();
+      el('#pathSetup').classList.toggle('active', waiting.length + running.length === 0 || !lastRun);
+      el('#pathPredict').classList.toggle('active', waiting.length + running.length > 0 && !lastRun);
+      el('#pathExplain').classList.toggle('active', Boolean(lastRun));
+    }
+
+    function setInsight(kind, title, body) {
+      const box = el('#insight');
+      box.className = `insight ${kind || ''}`;
+      box.innerHTML = `<strong>${title}</strong>${body}`;
+    }
+
+    function clearRun() {
+      lastRun = null;
+      el('#used').textContent = 0;
+    }
+
+    function addRequest(length) {
+      waiting.push({ id: id++, rem: length, original: length });
+      clearRun();
+      render(`请求 #${id - 1}（${length}t）进入 waiting。\n现在先判断：本轮预算能否完整容纳它？`);
+      setInsight('', '你的解释锚点', '先看 <b>队列</b> 中谁排在前面，再看 <b>预算</b> 是否足够。不要只数请求数量。');
+    }
+
+    function loadPreset() {
+      waiting = [{ id: 1, rem: 8, original: 8 }, { id: 2, rem: 24, original: 24 }, { id: 3, rem: 60, original: 60 }];
+      running = [];
+      id = 4;
+      decodeMode = false;
+      el('#budgetVal').textContent = budget.value;
+      el('#prediction').value = '';
+      clearRun();
+      render(`已装载 #1:8t、#2:24t、#3:60t，当前预算为 ${budget.value}。\n先在预算 32 下运行一次；再把预算改为 64，点击“装载 / 重置对比任务”恢复同一批请求，然后写下对 #3 的预测。`);
+      setInsight('warn', '任务已就绪', '预算 32 时，先观察谁完整进入。预算 64 时，请先重置相同的三条请求；若允许 Chunked Prefill，#3 会成为检查“剩余预算如何处理”的重点。');
+    }
+
+    function runSchedule() {
+      const total = Number(budget.value);
+      let left = total;
+      const allocations = [];
+      const events = [];
+      if (!decodeMode) {
+        while (waiting.length && left > 0) {
+          const item = waiting[0];
+          const take = Math.min(item.rem, left);
+          const wouldChunk = take < item.rem;
+          const allowChunk = el('#chunkPolicy').checked;
+          if (wouldChunk && allocations.length > 0 && !allowChunk) {
+            events.push({ id: item.id, kind: 'waiting', detail: `#${item.id} 需要 ${item.rem}t，但剩余 ${left}t；保守规则下不切块。` });
+            break;
+          }
+          item.rem -= take;
+          left -= take;
+          const kind = wouldChunk ? 'chunk' : 'prefill';
+          allocations.push({ id: item.id, take, kind });
+          if (item.rem === 0) {
+            waiting.shift();
+            running.push(item);
+            events.push({ id: item.id, kind: 'complete', detail: `#${item.id} 完整 Prefill ${take}t，迁移 waiting → running。` });
+          } else {
+            events.push({ id: item.id, kind: 'chunk', detail: `#${item.id} 先处理 ${take}t，剩余 ${item.rem}t 留在 waiting 等下一轮。` });
+            break;
+          }
+        }
+      } else {
+        running.forEach((item) => {
+          if (left <= 0) return;
+          left -= 1;
+          allocations.push({ id: item.id, take: 1, kind: 'decode' });
+          events.push({ id: item.id, kind: 'decode', detail: `#${item.id} Decode 1t：running 中的序列继续生成下一个 token。` });
+        });
+      }
+      lastRun = { total, used: total - left, allocations, events, mode: decodeMode ? 'Decode' : 'Prefill', remaining: left };
+      const lines = events.length ? events.map((event) => `• ${event.detail}`).join('\n') : '• 本轮没有可调度请求。';
+      render(`${decodeMode ? 'Decode' : 'Prefill'} 本轮完成：${total - left}/${total} tokens 已安排。\n${lines}`);
+      const explanation = events.length ? events.map((event) => event.detail).join(' ') : '没有可运行的请求，因此 Scheduler 没有状态迁移。';
+      setInsight('', '用四个词解释这次选择', `<b>队列：</b>Scheduler 从 waiting 或 running 取请求。<br><b>预算：</b>${total}t 中使用了 ${total - left}t。<br><b>阶段：</b>当前是 ${decodeMode ? 'Decode' : 'Prefill'}。<br><b>状态迁移：</b>${explanation}`);
+      el('#summary').innerHTML = `<b>本轮结论：</b>${decodeMode ? 'Decode 为每个 running 序列安排 1 个 token。' : 'Prefill 按队列顺序消费 token 预算；是否切块取决于剩余预算与所选策略。'} 下一步：点击“核对我的预测”，把你的判断和日志中的状态变化逐一对照。`;
+    }
+
+    function checkPrediction() {
+      const guess = el('#prediction').value;
+      if (!lastRun) {
+        setInsight('warn', '还不能核对', '请先写下预测并运行至少一轮 schedule()。好的学习顺序是：<b>预测 → 观察 → 解释</b>。');
+        return;
+      }
+      if (!guess) {
+        setInsight('warn', '先承诺一个预测', '选择 #3（60t）在预算 64 时的命运；把预算设为 64 后，点击“装载 / 重置对比任务”恢复三条请求，再运行。这样你能把“猜对”与“解释对”区分开。');
+        return;
+      }
+      const thirdEvent = lastRun.events.find((event) => event.id === 3);
+      const actual = thirdEvent ? thirdEvent.kind : (waiting.some((item) => item.id === 3) ? 'waiting' : 'unknown');
+      const label = { waiting: '留在 waiting', chunk: '做 Chunked Prefill', complete: '完整进入 running', unknown: '尚未出现在这一轮' };
+      if (actual === guess) {
+        setInsight('good', '预测与结果一致', `你预测 #3 会“${label[guess]}”，本轮也确实如此。现在补上原因：先看 #1、#2 占用了多少 <b>预算</b>，再说明 #3 在 <b>队列</b> 中处于什么位置，以及策略是否允许 <b>Chunked Prefill</b>。`);
+      } else {
+        setInsight('warn', '结果与预测不同：这正是学习机会', `你预测“${label[guess]}”，实际是“${label[actual]}”。回到日志，逐句找出：前序请求消耗了多少 <b>预算</b>；#3 是留在 <b>queue</b> 还是发生了 <b>状态迁移</b>；当前策略是否允许 chunk。`);
+      }
+    }
+
+    el('#add').addEventListener('click', () => addRequest(Number(el('#len').value)));
+    el('#preset').addEventListener('click', loadPreset);
+    el('#step').addEventListener('click', runSchedule);
+    el('#check').addEventListener('click', checkPrediction);
+    el('#decode').addEventListener('click', () => {
+      decodeMode = !decodeMode;
+      el('#decode').textContent = decodeMode ? '切换为 Prefill 轮' : '切换为 Decode 轮';
+      clearRun();
+      render(`当前模式：${decodeMode ? 'Decode；每个 running 序列通常安排 1 个 token。' : 'Prefill；从 waiting 队列按预算安排 prompt token。'}`);
+    });
+    el('#clear').addEventListener('click', () => {
+      waiting = [];
+      running = [];
+      id = 1;
+      decodeMode = false;
+      el('#prediction').value = '';
+      el('#decode').textContent = '切换为 Decode 轮';
+      clearRun();
+      render('已清空。你可以加入自己的请求，也可以再次装载对比任务。');
+      setInsight('', '你的解释锚点', '用四个词读结果：<b>队列</b>、<b>预算</b>、<b>阶段</b>、<b>状态迁移</b>。');
+    });
+    budget.addEventListener('input', () => {
+      el('#budgetVal').textContent = budget.value;
+      clearRun();
+      render(`预算已改为 ${budget.value}t。先预测：这会改变哪个请求的命运？`);
+    });
+    el('#chunkPolicy').addEventListener('change', () => {
+      clearRun();
+      const enabled = el('#chunkPolicy').checked;
+      render(enabled ? '已开启“允许最后一个 Chunked Prefill”。预算不足时，最后一个 prompt 可部分进入本轮。' : '已切换为保守规则：当前轮已有其他请求时，不再把放不下的长 prompt 切块。');
+    });
+    render();
+  </script>
+</body>
+</html>

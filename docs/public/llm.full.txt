@@ -198,26 +198,30 @@ attention.py / sampler.py / qwen3.py
 
 # 03 · Sequence：请求的状态机
 
-**理解 Sequence 如何记录 token、缓存进度、采样参数和状态。**
+**通过动画、实验与代码锚点理解请求状态、token 计划和缓存进度。**
 
 03 · Sequence：请求的状态机
 ────────────────────
 
 !03 · Sequence：请求的状态机
 
+先建立直觉：RUNNING 不是“缓存已完成”
+───────────────────────
+
+  ❝ 一个请求已经是 `RUNNING`，并且 Scheduler 已经安排了 token，为什么 `num_cached_tokens` 仍可能是 0？
+
+先观看这段动画。它跟随同一个 `Sequence`，依次展示 `WAITING → RUNNING → FINISHED`，以及 Scheduler 写下计划、ModelRunner 执行、KV Cache 提交进度的先后关系。
+
+
+
+  您的浏览器不支持 HTML5 视频播放。
+
+先记住这一句：`num_scheduled_tokens` 是这一轮的工作计划；模型实际执行并完成后，`num_cached_tokens` 才会增长。两者在某一刻可能相等，但它们不是同一个概念。
+
 Sequence 不只是 token 列表
 ─────────────────────
 
-在推理引擎里，一个请求需要同时回答：
-
-• 原始 prompt 有多少 token？
-• 已经生成了多少 completion token？
-• 其中多少 token 已经存在 KV Cache？
-• 本轮计划处理多少 token？
-• 它占用了哪些 block？
-• 是否已经遇到 EOS 或达到 `max_tokens`？
-
-这些信息集中在 `engine/sequence.py` 的 `Sequence` 对象中。
+把 Sequence 看成一个请求的随身档案。它同时保存原始 prompt、后来生成的 completion、当前总 token 数、缓存进度、本轮工作计划、block table 与采样参数。这些信息集中在上游 `nanovllm/engine/sequence.py` 的 `Sequence` 对象中。
 
 三个状态
 ────
@@ -233,19 +237,14 @@ WAITING → RUNNING → FINISHED
 四种长度不要混淆
 ────────
 
-| 字段 / 属性 | 含义 |
-| --- | --- |
-| `num_tokens` | 当前总 token 数，prompt + completion |
-| `num_prompt_tokens` | 初始 prompt 长度，创建后不变 |
-| `num_cached_tokens` | 已经写入 KV Cache 的 token 数 |
-| `num_scheduled_tokens` | 本轮被 Scheduler 选中的 token 数 |
+| 字段 / 属性 | 含义 | 由谁在什么时候改变 |
+| --- | --- | --- |
+| `num_tokens` | 当前总 token 数，prompt + completion | 创建时写入 prompt；Decode 后由 `append_token()` 增加。 |
+| `num_prompt_tokens` | 初始 prompt 长度，创建后不变 | 创建 Sequence 时固定。 |
+| `num_cached_tokens` | 已经写入 KV Cache 的 token 数 | 模型执行与后处理完成后更新。 |
+| `num_scheduled_tokens` | 本轮被 Scheduler 选中的 token 数 | Scheduler 在本轮决策时写下计划。 |
 
 特别注意：scheduled 不等于 cached。Scheduler 先计划，ModelRunner 执行成功后，postprocess 才更新 cached 数量。
-
-为什么实现 `__getstate__` / `__setstate__`
-─────────────────────────────────────
-
-多 GPU worker 之间需要传递 Sequence 的必要状态。Prefill 时需要完整 token 列表；Decode 时通常只需要最后一个 token 和缓存元数据。自定义序列化能减少进程通信数据量。
 
 block table 是逻辑地址表
 ──────────────────
@@ -260,18 +259,53 @@ slot = physical_block * block_size + offset
 
 映射到 KV Cache 的具体槽位。下一章 Scheduler 和后续 BlockManager 都依赖这张表。
 
+去哪里看代码
+──────
+
+不要一次打开所有引擎文件。先从 `Sequence.__init__` 看状态和计数的初值，再看 `append_token()` 如何只更新 token 档案。随后沿着教程的调用链追踪：
+
+```text
+LLMEngine.step → Scheduler.schedule → ModelRunner.run → Scheduler.postprocess
+```
+
+这条链路分别负责本轮计划、真实执行、token 追加和缓存进度提交。动画中的代码卡片是概念化锚点，不是逐行源码复刻。
+
+动手验证：预测 → 运行 → 解释
+─────────────────
+
+先扮演一次 Sequence，再点击实验按钮。你要关注的不是“状态是否变了”，而是哪一个字段在这个时间点应该变化。
+
+| 步骤 | 你要做什么 | 你应该观察什么 |
+|---|---|---|
+| 1. 预测 | 装载 8-token 的预设 Sequence，选择“调度后哪个字段仍为 0”。 | `RUNNING` 不会自动让 cached 增加。 |
+| 2. 运行 | 依次点击“计划 Prefill”和“提交缓存”；随后执行一次 Decode。 | `scheduled` 先增长，`cached` 后增长；Decode 只让 completion 前进一步。 |
+| 3. 解释 | 核对预测，并用“状态、计划、执行、提交”四个词解释日志。 | 字段变化由不同的引擎阶段负责，而不是由一个按钮同时完成。 |
+
 下一节：Scheduler
 
 ────────────────────────────────────────────────────────────
 
 # 04 · Scheduler：连续批处理的决策中心
 
-**理解 Prefill 优先、token 预算、Chunked Prefill、Decode 与抢占。**
+**通过动画与互动实验理解 Prefill、Decode、token 预算和 Chunked Prefill。**
 
 04 · Scheduler：连续批处理的决策中心
 ─────────────────────────
 
 !04 · Scheduler：连续批处理的决策中心
+
+先建立直觉：短请求为什么还在等？
+────────────────
+
+  ❝ 当一个短请求已经完成、却仍有新请求在等待时，GPU 的空位是怎样产生的？
+
+先观看下面这段动画。它把 Scheduler 的核心决策拆成可观察的状态迁移：固定批处理的空等、每轮重新组装的连续批处理、token 预算的分配、Prefill 与 Decode 的不同节奏，以及 `schedule()` 附近应当阅读的代码线索。
+
+
+
+  您的浏览器不支持 HTML5 视频播放。
+
+观看时只抓住一个结论：Batch 不是一份固定名单。每个调度轮次结束后，完成的请求应立即离场；Scheduler 再依据阶段、队列与可用 token 预算重新选择工作。
 
 Scheduler 每轮只回答一个问题
 ───────────────────
@@ -287,13 +321,7 @@ Scheduler 每轮只回答一个问题
 Prefill 阶段
 ──────────
 
-Scheduler 先查看 waiting 队列。对队首请求：
-
-  询问 BlockManager 能否分配，并返回可命中的缓存 block 数。
-  计算仍需执行的 prompt token。
-  检查本轮 token 预算。
-  分配 block，并设置 `num_scheduled_tokens`。
-  把请求移到 running。
+Scheduler 先查看 waiting 队列。对队首请求，它会询问 BlockManager 能否分配并返回可命中的缓存 block，计算仍需执行的 prompt token，检查本轮 token 预算，然后分配 block、设置 `num_scheduled_tokens`，最后把请求移到 running。
 
 当一个超长 prompt 超过剩余预算时，nano-vLLM 允许第一个请求做 Chunked Prefill，即只处理一部分 prompt；但若本轮已经选了其他请求，就不会再塞入一个无法完整容纳的长请求，以保持逻辑简单。
 
@@ -312,53 +340,102 @@ Decode 阶段
 
 Prefill 优先能让新请求尽快进入系统，但超长 prompt 可能占用大量 token 预算；Decode 批次越大，总吞吐通常越高，但单个用户的每 token 延迟可能变差。生产系统会加入更复杂的优先级、预算和延迟目标，nano-vLLM 保留了最小但清晰的核心。
 
+动手验证：预测 → 运行 → 解释
+─────────────────
+
+不要直接点击按钮。先在脑中扮演一次 Scheduler，再用实验验证自己的解释。
+
+| 步骤 | 你要做什么 | 你应该观察什么 |
+|---|---|---|
+| 1. 预测 | 加入长度为 8、24、60 token 的三个请求，先把预算设为 32。写下你认为本轮会完整处理谁、谁会被 Chunked Prefill。 | token 总预算而不是请求数量决定本轮能接纳多少 prompt。 |
+| 2. 运行 | 点击 `执行 schedule()`；随后把预算改为 64，点击“装载 / 重置对比任务”恢复同一批请求，再运行一轮。 | Waiting 与 Running 的变化、本轮已用 token，以及日志中的完整 Prefill 或 chunk。 |
+| 3. 解释 | 比较两次运行：预算从 32 变为 64 后，哪一个请求改变了命运？为什么？ | 用“队列、预算、阶段、状态迁移”四个词解释差异，而不是只报告结果。 |
+
 下一节：分页 KV Cache
 
 ────────────────────────────────────────────────────────────
 
 # 05 · BlockManager：分页 KV Cache
 
-**理解固定大小 block、block table、引用计数和显存碎片。**
+**通过动画与预测实验理解 block table、追加边界、内部碎片与引用计数。**
 
 05 · BlockManager：分页 KV Cache
 ─────────────────────────────
 
 !05 · BlockManager：分页 KV Cache
 
-KV Cache 为什么会成为瓶颈
-─────────────────
+先建立直觉：为什么 KV 不必连续摆放？
+────────────────────
 
-自回归生成中，每一层 Attention 都需要读取历史 token 的 Key 和 Value。随着上下文增长，KV Cache 也持续增长。若为每个请求预留一块“最大长度连续显存”，会产生大量浪费；若频繁申请不同大小连续区域，又会出现外部碎片。
+  ❝ 如果一个请求的 token 在逻辑上连续，它的 KV Cache 是否也必须占一整段连续 GPU 显存？
 
-PagedAttention 的核心思想来自操作系统虚拟内存：把 KV Cache 切成固定大小 block，让每个 Sequence 通过 block table 把逻辑位置映射到任意物理 block。
+先观看这段动画。它把“连续预留为何浪费”“11 个 token 怎样变成三张逻辑页”“物理 block 可以离散”“追加时何时需要新页”以及“共享 prefix 何时释放”串成同一条因果链。
 
-BlockManager 的数据结构
-──────────────────
 
-• `blocks`：所有 block 对象。
-• `free_block_ids`：空闲 block 队列。
-• `used_block_ids`：已使用 block 集合。
-• `hash_to_block_id`：用于 Prefix Cache 的 hash 索引。
-• `ref_count`：一个 block 被多少 Sequence 共享。
 
-分配与释放
-─────
+  您的浏览器不支持 HTML5 视频播放。
 
-`_allocate_block()` 从空闲队列取一个 id，重置 block，并加入 used 集合。释放时引用计数减到 0，block id 回到空闲队列。
+观看时只抓住一个结论：`block_table` 保存的是“逻辑页顺序 → 物理 block id”的映射；它让 token 的访问顺序保持连续，而不要求物理 KV 地址连续。固定大小页与页表映射正是 PagedAttention 内存管理思想的关键。[1]
 
-分页不会消除所有浪费：每个 Sequence 的最后一个 block 可能没有填满，这叫内部碎片。但它显著减少了“必须连续”和大规模预留带来的浪费。
+一个请求怎样拿到页
+─────────
 
-新 token 何时需要新 block
+设 `block_size = 4`。长度为 11 的请求需要 `ceil(11 / 4) = 3` 个逻辑 block：前两页各放 4 个 token，最后一页放 3 个 token，并留下 1 个空位。这个空位是内部碎片；它没有消失，但代价被限制在最后一页，而不是为每条请求预留最大长度的一整段连续显存。
+
+分配时，BlockManager 从 `free_block_ids` 取可用物理 id，写入 Sequence 的 `block_table`，同时把这些 id 视为已用。物理 id 可以是 `[7, 2, 14]` 这样离散的序列；Attention 路径只要依据 table 取页，逻辑 token 的历史顺序不会丢失。
+
+| 你看到的对象 | 它回答的问题 | 不应混淆为 |
+|---|---|---|
+| `block_size` | 一张逻辑页最多容纳几个 token？ | 请求的总长度上限 |
+| `seq.block_table` | 第 0、1、2 张逻辑页分别在哪个物理 block？ | 一段连续显存地址 |
+| `free_block_ids` | 现在还能分配哪些物理页？ | 某个 Sequence 已经拥有的页 |
+| 最后一页空位 | 固定页带来的内部碎片有多少？ | 外部碎片或请求失败 |
+
+追加第 5 个 token 时，发生了两件不同的事
+─────────────────────────
+
+对一个长度为 4、`block_size = 4` 的请求，已有逻辑页已经填满。第 5 个 token 并不是立即“写进缓存”；系统先需要确认它会跨入一张新逻辑页。
+
+  `can_append()` 是检查：若追加会跨页，它需要确认空闲队列中仍有可分配 block。
+  `may_append()` 是动作：条件满足后，真正取一个物理 id，并将它追加到 `block_table`。
+
+这两个函数刻意分开，正是为了让调度器能先判断资源是否满足，再改变共享的内存状态。阅读边界条件时，要同时观察 `len(seq)`、`block_size` 与“新 token 是已经追加还是尚未追加”。
+
+共享 prefix 为什么不能直接释放
 ───────────────────
 
-当追加 token 后恰好跨入一个新逻辑 block，`can_append()` 会检查是否至少还有一个空闲 block；`may_append()` 再真正分配。
+Prefix Cache 可以让多个 Sequence 的 table 指向同一个完整 prefix block。这里的共享不是复制整页 KV，而是多个引用指向同一物理页；因此 block 的 `ref_count` 必须记录还有多少 Sequence 在使用它。第一个请求结束时，计数从 2 变为 1，物理页仍不能回收；最后一个引用离开后，计数变为 0，id 才能回到 `free_block_ids`。
 
-注意源码中的边界判断与 append 时机紧密相关。阅读时要把 `len(seq) % block_size` 和“新 token 已经 / 尚未追加”一起考虑，不能孤立看一个条件。
+这让“分配”“追加”“释放”成为一条完整资源生命周期：
 
-PagedAttention 不是只有内存管理
-───────────────────────
+```text
+free_block_ids → allocate → seq.block_table → can_append / may_append → ref_count = 0 → deallocate → free_block_ids
+```
 
-仅有 block table 还不够。Attention kernel 必须能够根据 block table 从离散物理位置读取 K/V。nano-vLLM 在 Decode 路径把 `block_tables` 与 `context_lens` 传给带 KV Cache 支持的 FlashAttention 调用。
+代码锚点：去哪里验证这条链路
+──────────────
+
+下面是概念化阅读路径，不等同于上游源码的逐行转录。先追一个字段，再看它被谁检查、何时改变，最后回到实验解释状态。
+
+| 阅读锚点 | 先问的问题 | 实验里的可观察结果 |
+|---|---|---|
+| `seq.block_table` | 某张逻辑页写入了哪个物理 id？ | A 的离散页 id 与逻辑页顺序同时出现。 |
+| `can_append()` | 追加前是否有足够的空闲物理页？ | B 填满一页后，先显示检查结果。 |
+| `may_append()` | 检查通过后，哪一个 id 被真正加入 table？ | B 从 4 变 5 token，table 多出一个 id。 |
+| `deallocate()` 与 `ref_count` | 何时能把物理页放回 free queue？ | 释放请求后，已用页下降、空闲队列恢复。 |
+
+动手验证：预测 → 运行 → 解释
+─────────────────
+
+不要先点击“分配”。先把 token 长度换算成逻辑页，再用实验中的 block table 验证。如果预测错误，重点不是记住答案，而是指出究竟把“逻辑页、物理页、空位、检查和分配”的哪两个概念混在了一起。
+
+| 步骤 | 你要做什么 | 你应该观察什么 |
+|---|---|---|
+| 1. 预测 | 装载默认任务：`block_size=4`、A=11 token。先选择 A 需要的 block 数、最后一页空位数；再判断 B 从完整一页追加 1 token 时是否需要新页。 | 使用 `ceil(长度 / block_size)` 预测页数；区分“逻辑连续”与“物理 id 连续”。 |
+| 2. 运行 | 依次分配 A、分配填满页的 B、追加 B 的第 5 个 token。随后分别释放 A 与 B。 | A 的 `block_table` 为离散 id；B 追加前先检查空闲页，追加后才增加 table 项；释放会改变 free queue。 |
+| 3. 解释 | 点击“核对我的预测”，再用一句话说明 B 为什么不能复用原页。 | 用“跨入新逻辑页、`can_append()`、`may_append()`、`block_table`”解释，而不是只说“因为页满了”。 |
+
+[1]: https://arxiv.org/abs/2309.06180 "Efficient Memory Management for Large Language Model Serving with PagedAttention"
 
 下一节：Prefix Cache
 
@@ -372,6 +449,15 @@ PagedAttention 不是只有内存管理
 ────────────────────────────
 
 !06 · Prefix Cache：复用已经计算过的前缀
+
+先看动画：完整前缀如何安全复用
+───────────────
+
+
+
+  您的浏览器不支持 HTML5 视频播放。
+
+  ❝ 观看时只抓住三个判断：只复用完整 block；链式 hash 代表完整前缀上下文；命中 block 通过 `ref_count` 被安全共享。下文的代码锚点是概念化阅读路径，并不等同于逐行源码。
 
 哪些场景会共享前缀
 ─────────
@@ -423,48 +509,88 @@ Prefix Cache 会占用 block，旧条目何时淘汰、hash 冲突如何处理�
 
 # 07 · Prefill 与 Decode：两条不同的执行路径
 
-**理解两阶段的张量形状、性能特征和调度含义。**
+**通过动画与预测实验理解 is_prefill 分支、输入形状、KV Cache 读取与 TTFT/TPOT。**
 
 07 · Prefill 与 Decode：两条不同的执行路径
 ───────────────────────────────
 
 !07 · Prefill 与 Decode：两条不同的执行路径
 
-同一个 Transformer，两种工作负载
-──────────────────────
+先建立直觉：同一条请求为什么会换节奏？
+───────────────────
 
-Prefill 处理 prompt 中尚未缓存的多个 token，目的是一次性建立这些 token 的 KV Cache。它通常拥有较大的 token 维度，矩阵乘法并行度高，偏计算密集。
+  ❝ 用户看见的是同一段回复；GPU 看见的却是先“批量读入”、再“逐 token 推进”的两类工作负载。
 
-Decode 每个活跃 Sequence 每轮通常只输入最新一个 token，却要读取整个历史 KV Cache。它的矩阵尺寸较小，容易被内存带宽、kernel launch 和调度开销影响。
+先观看动画。它把一条请求从 prompt 到流式输出的节奏拆开：Prefill 如何批量建立 KV Cache，Decode 为什么每轮只有一个新 token 却要读取不断增长的历史，以及 `is_prefill` 如何将两条路径带回代码。
 
-nano-vLLM 如何区分
-──────────────
 
-Scheduler 返回 `(seqs, is_prefill)`。ModelRunner 据此进入不同输入准备路径：
 
-• Prefill：拼接多条 Sequence 的 token，构建累计序列长度 `cu_seqlens`，支持 variable-length FlashAttention。
-• Decode：每条 Sequence 提供最后一个 token、当前 context length、block table 和 slot mapping。
+  您的浏览器不支持 HTML5 视频播放。
 
-为什么不能把两者当成同一批
-─────────────
+观看时只抓住一个结论：Prefill 和 Decode 不是同一个 batch 的不同命名。它们的输入形状、所需元数据、KV Cache 关系与优化目标都不同；`is_prefill` 选择的是一条执行路径，而不只是一个注释标签。
 
-它们需要的元数据不同，Attention 调用不同，理想 batch 策略也不同。把 Prefill 与 Decode 混在一个简单 kernel 中会增加实现复杂度，并可能让两个阶段都得不到最佳效率。
+Prefill：把整段未缓存 prompt 建成 KV
+───────────────────────────
 
-常见性能指标
-──────
+Prefill 处理尚未缓存的 prompt token。若 A 有 8 个、B 有 12 个未缓存 token，概念上本轮要处理的工作量是 20 个 token。输入准备会把 token 拼接为一批，并用累计序列长度 `cu_seqlens` 标出请求边界；一次前向计算同时写入这些 token 的 K/V。
 
-| 指标 | 更受哪个阶段影响 | 用户感受 |
-| --- | --- | --- |
-| TTFT（首 token 时间） | 排队 + Prefill | 点发送后多久看到第一个字 |
-| TPOT（每输出 token 时间） | Decode | 后续文字流动速度 |
-| 总吞吐 tokens/s | 两者与 batch | 系统整体容量 |
+| 观察项 | Prefill 中你应看到什么 | 它告诉你什么 |
+|---|---|---|
+| `input_ids` | 多个尚未缓存的 prompt token | 输入在 token 维度上较宽。 |
+| `cu_seqlens` | 每条 Sequence 在拼接批次中的边界 | 变长请求仍能在同一批中定位自己的 token。 |
+| KV Cache | 本轮多份 K/V 被建立 | 后续 Decode 不必重新计算 prompt。 |
+| 用户感受 | 首 token 前的等待 | 排队与 Prefill 是 TTFT 的重要组成。 |
 
-只报告总 tokens/s 可能掩盖交互体验。一个吞吐很高的配置，仍可能因为等待聚批而拥有很差的 TTFT。
+Decode：每条一个新 token，带着各自历史
+─────────────────────────
 
-观察张量，不要只看函数名
-────────────
+Prefill 完成后，每个活跃 Sequence 在一轮 Decode 中通常只提交最后一个 token。两条活跃请求的概念输入形状因而是 `[2, 1]`：两行，每行一个 `last_token`。但这个“小输入”并不表示没有历史工作；每条请求还需要自己的 `context_lens`、`block_tables` 与缓存位置，读取长度不同的历史 K/V。
 
-调试时打印 `input_ids.shape`、`positions.shape`、`slot_mapping.shape` 和 `block_tables.shape`。当你能从形状判断当前是 Prefill 还是 Decode，就真正理解了两条路径。
+  ❝ 小输入，长读取是 Decode 最容易被忽略的反差。它的单步算术强度较低，却不断访问增长中的缓存，因此会更敏感于内存带宽、kernel launch 与调度开销。
+
+从内部节奏到用户指标
+──────────
+
+TTFT（首 token 时间）衡量用户从发送请求到看见第一个 token 的等待，它受排队和 Prefill 影响很大。TPOT（每输出 token 时间）描述流式输出中相邻 token 的间隔，更接近 Decode 的逐轮节奏。总 tokens/s 仍然重要，但不能替代这两个体验指标。
+
+| 指标 | 首先问什么 | 更直接对应的阶段 |
+|---|---|---|
+| TTFT | “第一个字为什么还没出现？” | 排队 + Prefill |
+| TPOT | “后续文字为什么一顿一顿？” | Decode 每轮推进 |
+| 总吞吐 | “系统一共服务了多少 token？” | 两阶段与 batching 的组合 |
+
+代码锚点：从一个布尔分支开始读
+───────────────
+
+下面是概念化阅读路径，不等同于上游源码的逐行转录。先顺着一次 step 的调用链来到 `ModelRunner.call("run", seqs, is_prefill)`，再比较两种输入准备方式。[1]
+
+```text
+Scheduler.schedule
+  → ModelRunner.call("run", seqs, is_prefill)
+    → prepare_prefill 或 prepare_decode
+    → model forward
+  → Scheduler.postprocess
+```
+
+| 锚点 | 先问的问题 | 实验里的可观察结果 |
+|---|---|---|
+| `is_prefill` | 这轮是在建立 prompt KV，还是在推进生成？ | 阶段从 Prefill 切到 Decode。 |
+| `prepare_prefill` | 为什么输入包含整段未缓存 token？ | A=8、B=12 时本轮合计 20 token。 |
+| `prepare_decode` | 为什么每条只带一个 `last_token`？ | 两条请求显示概念形状 `[2, 1]`。 |
+| `context_lens` / `block_tables` | Decode 如何读到各自的历史？ | 新 token 只加一个，历史 KV 长度继续增长。 |
+
+动手验证：预测 → 运行 → 解释
+─────────────────
+
+不要先点击按钮。先根据 A=8 与 B=12 写下 Prefill 的总 token 数，并判断切入 Decode 后的形状。然后再改变 B 的 prompt 长度，观察“总 token 改变”与“Decode 每条一个 last_token”这两件事为何可以同时成立。
+
+| 步骤 | 你要做什么 | 你应该观察什么 |
+|---|---|---|
+| 1. 预测 | 装载默认任务 A=8、B=12。预测首轮 Prefill 总 token 数，以及两条请求进入 Decode 后的 `input_ids` 概念形状。 | Prefill 汇总未缓存 token；Decode 汇总活跃 Sequence 的最后一个 token。 |
+| 2. 运行 | 点击“运行 Prefill”，再点击“运行一个 Decode step”。 | prompt token 变为已缓存；Decode 时每条新增一个 token，形状变为 `[2, 1]`。 |
+| 3. 解释 | 点击核对，然后将 B 改成 20 token 重新预测。 | Prefill 工作量从 20 改为 28；但只要仍有两条活跃请求，Decode 的每轮输入仍是 `[2, 1]`。 |
+
+[1]: /reference/source-map.md "nano-vLLM 单步调用链"
 
 下一节：Attention
 
@@ -478,6 +604,15 @@ Scheduler 返回 `(seqs, is_prefill)`。ModelRunner 据此进入不同输入准�
 ──────────────────────────────
 
 !08 · Attention：把新 K/V 写入正确的缓存槽
+
+先看动画：一个新 K/V 如何找到物理写入槽
+──────────────────────
+
+
+
+  您的浏览器不支持 HTML5 视频播放。
+
+  ❝ 观看时先抓住一条线索：控制面把逻辑位置转换为 `slot_mapping`；Attention kernel 再按这个地址表并行写入新 K/V。下文的代码锚点是概念化阅读路径，并不等同于逐行源码。
 
 Attention 层承担两件事
 ────────────────
@@ -639,6 +774,15 @@ rank 0 负责主控制流，其他 rank 作为 worker。源码使用共享内存
 ───────────────────────────────
 
 !11 · CUDA Graph：降低 Decode 的启动开销
+
+先看动画：稳定 Decode 如何从 launch 走向 replay
+───────────────────────────────────
+
+
+
+  您的浏览器不支持 HTML5 视频播放。
+
+  ❝ 观看时先区分三个条件：稳定 shape、静态缓冲区与已捕获容量。CUDA Graph 减少重复 CPU 发射，但不替代模型计算或 KV Cache 读取；下文代码锚点为概念化阅读路径，并非逐行源码。
 
 Eager 模式的隐藏成本
 ─────────────
@@ -898,6 +1042,6 @@ LLMEngine.step
 
 ────────────────────────────────────────────────────────────
 
-生成时间: 2026-08-02
+生成时间: 2026-08-20
 项目地址: https://github.com/lora-sys/nano-vllm-interactive-guide
 在线教程: https://lora-sys.github.io/nano-vllm-interactive-guide/
