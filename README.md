@@ -1,9 +1,8 @@
 # 从零读懂 nano-vLLM
 
-<div align=”center”>
+<div align="center">
 
-![nano-vLLM 交互式教程封面](docs/public/illustrations/02-architecture.svg#gh-dark-mode-only)
-![nano-vLLM 交互式教程封面](docs/public/illustrations/02-architecture.svg#gh-light-mode-only)
+<img src="./assets/readme/hero-v1.webp" width="100%" alt="从零读懂 nano-vLLM，沿 Prompt、Scheduler、KV Cache 和 Token 路径学习推理引擎" />
 
 **面向开发者与初学者的交互式源码教程**
 
@@ -12,10 +11,10 @@
 
 [🚀 开始学习](https://lora-sys.github.io/nano-vllm-interactive-guide/guide/00-start) · [📖 查看源码地图](docs/reference/source-map.md) · [🔧 上游项目](https://github.com/GeeeekExplorer/nano-vllm)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![VitePress](https://img.shields.io/badge/VitePress-1.6-blue.svg)](https://vitepress.dev)
-[![Node.js](https://img.shields.io/badge/Node.js-22-green.svg)](https://nodejs.org)
-[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Auto%20Deploy-2ea44f.svg)](https://pages.github.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-8B5E34.svg)](https://opensource.org/licenses/MIT)
+[![VitePress](https://img.shields.io/badge/VitePress-1.6-5E718B.svg)](https://vitepress.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-22-1A1A1A.svg)](https://nodejs.org)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Auto%20Deploy-E0A62F.svg)](https://pages.github.com)
 
 [English](#english) | [中文](#中文)
 

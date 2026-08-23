@@ -1,0 +1,8 @@
+Use case: scientific-educational
+Asset type: reusable transparent cutout subject for a GitHub README hero
+Reference: canonical lora + Mochi v2 character reference.
+Scene: lora kneels beside a short physical token rail made of four amber tokens and three stacked cream memory blocks. She points from the token rail toward the memory blocks with a pencil while Mochi carries one amber token toward the blocks. Objects contain no text, numbers, formulas, letters, or logos.
+Style: cute Japanese-anime editorial illustration, clean charcoal-black line work, restrained warm paper coloring, not photorealistic and not 3D.
+Palette: black, off-white, cream, warm gray, brown, amber, and one muted slate-blue accent.
+Background: perfectly uniform flat #00FF00 rectangle with no gradient, texture, noise, shadow, floor, reflection, or lighting variation.
+Constraints: generous padding; nothing touches the border; no text, formulas, logos, watermark, screens, dashboards, neon, or extra characters beyond lora and Mochi. PNG.
